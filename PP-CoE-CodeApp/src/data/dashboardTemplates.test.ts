@@ -14,7 +14,7 @@ describe("Consumption & Value template", () => {
   it("creates a persistent reporting canvas with app-scoped tiles, fresh IDs and distinct funding semantics", () => {
     const template = getDashboardTemplate("consumption-value")!;
     const layout = template.buildLayout!();
-    expect(layout.tabs.map((tab) => tab.name)).toEqual(["Overview", "Nonbilled consumption", "Billed consumption", "Agent families", "Managed app consumption", "Funding"]);
+    expect(layout.tabs.map((tab) => tab.name)).toEqual(["Overview", "Nonbilled consumption", "Billed consumption", "Agent families", "App build costs", "Funding"]);
     expect(layout.tiles.filter((tile) => tile.tabId === "consumption-managed-apps").every((tile) => tile.creditReport?.scope === "managed-apps")).toBe(true);
     const fresh = new Set(template.build().map((tile) => tile.id));
     for (const tile of layout.tiles) {

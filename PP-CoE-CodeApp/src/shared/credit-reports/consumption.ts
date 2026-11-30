@@ -108,10 +108,12 @@ export function prepareConsumptionRows(rows: readonly CreditReportRow[], invento
     const agent = source.environmentId && id ? agents.get(key) : undefined;
     const isApp = source.cells.ScenarioName?.trim() === MANAGED_APP_SCENARIO;
     const app = isApp && source.environmentId && id ? apps.get(key) : undefined;
+    const reportedName = source.cells.ResourceName?.trim() || "";
+    const resourceName = isApp && reportedName.toLowerCase() === MANAGED_APP_SCENARIO.toLowerCase() ? "" : reportedName;
     const env = source.environmentId ? (isApp ? appEnvironments.get(source.environmentId) : undefined) || environments.get(source.environmentId) : undefined;
     return {
       source, resourceKey: key,
-      resourceName: app?.name.trim() || source.cells.ResourceName?.trim() || id || "Resource not reported",
+      resourceName: app?.name.trim() || resourceName || id || (isApp ? "App ID not reported" : "Resource not reported"),
       schemaName: agent?.schemaName.trim().toLowerCase() || "",
       environmentName: source.environmentName || env?.name || source.environmentId || "Environment not reported",
       groupKey: env?.groupId.toLowerCase() || "",

@@ -54,36 +54,54 @@ describe("Native Consumption & Value dashboard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add managed app tab" }));
     expect(getDashboard(id)?.tiles[0]).toEqual(original);
     expect(getDashboard(id)?.tabs).toHaveLength(2);
-    expect(screen.getByRole("tab", { name: "Managed app consumption" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "App build costs" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("button", { name: "Add managed app tab" })).not.toBeInTheDocument();
   });
   it("scopes app credits, includes rolling lookback, resolves inventory names and drills group to environment to app", async () => {
-    await load(`${header},ScenarioName\n2026-11-01,tenant-a,dev,Dev,app,Old dev name,Copilot Studio,Build,10,5,CopilotStudio_AppStudio\n2026-11-02,tenant-a,prod,Prod,app,Old prod name,Copilot Studio,Build,20,0,CopilotStudio_AppStudio\n2026-11-02,tenant-a,dev,Dev,bot,Agent,Copilot Studio,Answers,1000,0,Other`);
+    await load(`${header},ScenarioName\n2026-11-01,tenant-a,dev,Dev,app,CopilotStudio_AppStudio,Copilot Studio,Build,10,5,CopilotStudio_AppStudio\n2026-11-02,tenant-a,prod,Prod,app,CopilotStudio_AppStudio,Copilot Studio,Build,20,0,CopilotStudio_AppStudio\n2026-11-02,tenant-a,dev,Dev,bot,Agent,Copilot Studio,Answers,1000,0,Other`);
     const layout = managedAppConsumptionLayout();
     mount({ ...layout, tiles: layout.tiles.filter((tile) => [
-      "Managed app credits", "Rolling 30-day managed app credits", "Managed app credits by current environment group",
-      "Managed app credits by environment", "Managed app consumption breakdown",
+      "Reported app build credits", "Rolling 30-day app build credits", "App build credits by current environment group",
+      "App build credits by environment", "Build creation cost by app",
     ].includes(tile.title)) });
-    const total = await screen.findByRole("region", { name: "Managed app credits" });
+    const total = await screen.findByRole("region", { name: "Reported app build credits" });
     expect(total).toHaveTextContent("35");
+    const table = screen.getByRole("table", { name: "Build creation cost by app" });
+    expect(within(table).getAllByRole("button", { name: "app" })).toHaveLength(2);
+    expect(table).not.toHaveTextContent("CopilotStudio_AppStudio");
+    expect(within(table).getByRole("columnheader", { name: "Reported resource ID" })).toBeInTheDocument();
+    expect(table).toHaveTextContent("Match managed app inventory above");
     fireEvent.change(screen.getByLabelText("Reporting from UTC"), { target: { value: "2026-11-02" } });
     expect(total).toHaveTextContent("20");
-    fireEvent.click(within(screen.getByRole("region", { name: "Rolling 30-day managed app credits" })).getByText("View values and coverage"));
+    fireEvent.click(within(screen.getByRole("region", { name: "Rolling 30-day app build credits" })).getByText("View values and coverage"));
     expect(screen.getByRole("table", { name: "Rolling 30-day credits" })).toHaveTextContent("35");
     fireEvent.change(screen.getByLabelText("Reporting from UTC"), { target: { value: "" } });
     fireEvent.click(screen.getByLabelText("This consumption scope belongs to the connected inventory tenant"));
     fireEvent.click(screen.getByRole("button", { name: "Match managed apps to inventory" }));
-    const table = await screen.findByRole("table", { name: "Managed app consumption breakdown" });
     await waitFor(() => expect(table).toHaveTextContent("Current dev app"));
     expect(match).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole("region", { name: "Managed app credits by current environment group" })).getByText("View values and drill down"));
+    fireEvent.click(within(screen.getByRole("region", { name: "App build credits by current environment group" })).getByText("View values and drill down"));
     fireEvent.click(screen.getByRole("button", { name: "Business: 15" }));
     expect(total).toHaveTextContent("15");
-    fireEvent.click(within(screen.getByRole("region", { name: "Managed app credits by environment" })).getByText("View values and drill down"));
+    fireEvent.click(within(screen.getByRole("region", { name: "App build credits by environment" })).getByText("View values and drill down"));
     fireEvent.click(screen.getByRole("button", { name: "Dev: 15" }));
     fireEvent.click(within(table).getByRole("button", { name: "Current dev app" }));
     expect(screen.getByLabelText("Active reporting filters")).toHaveTextContent("Resource: Current dev app");
     expect(screen.getByLabelText("Reporting environment")).toHaveValue("dev");
+  });
+  it("keeps an unmatched app's reported ID and credits visible after inventory matching", async () => {
+    await load(`${header},ScenarioName\n2026-11-01,tenant-a,dev,Dev,missing-app,CopilotStudio_AppStudio,Copilot Studio,Build,12,3,CopilotStudio_AppStudio`);
+    const layout = managedAppConsumptionLayout();
+    mount({ ...layout, tiles: layout.tiles.filter((tile) => tile.creditReport?.dimension === "resource") });
+    fireEvent.click(await screen.findByLabelText("This consumption scope belongs to the connected inventory tenant"));
+    fireEvent.click(screen.getByRole("button", { name: "Match managed apps to inventory" }));
+    const table = screen.getByRole("table", { name: "Build creation cost by app" });
+    await waitFor(() => expect(table).toHaveTextContent("App name not matched to current inventory."));
+    expect(table).toHaveTextContent("missing-app");
+    expect(table).toHaveTextContent("15");
+    expect(table).not.toHaveTextContent("CopilotStudio_AppStudio");
+    fireEvent.click(within(table).getByRole("button", { name: "missing-app" }));
+    expect(screen.getByLabelText("Active reporting filters")).toHaveTextContent("Resource: missing-app");
   });
   it("filters the native reporting tiles together, reconciles new captures and keeps funding separate", async () => {
     await load(); await load(billing);

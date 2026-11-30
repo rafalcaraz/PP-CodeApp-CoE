@@ -108,9 +108,18 @@ describe("environment group entity", () => {
     );
     expect(kinds(actions)).toEqual(["ppac"]);
     expect(actions[0].url).toBe(
-      "https://admin.powerplatform.microsoft.com/manage/envgroups/grp-1/details",
+      "https://admin.powerplatform.microsoft.com/manage/environmentGroups/grp-1",
     );
     expect(actions[0].label).toBe("Open group in admin center");
+  });
+
+  it("encodes group IDs as a single path segment", () => {
+    const actions = getPortalActions(
+      ctx({ entityKind: "environmentGroup", entityId: "group /?#", environmentId: undefined }),
+    );
+    expect(actions[0].url).toBe(
+      "https://admin.powerplatform.microsoft.com/manage/environmentGroups/group%20%2F%3F%23",
+    );
   });
 });
 

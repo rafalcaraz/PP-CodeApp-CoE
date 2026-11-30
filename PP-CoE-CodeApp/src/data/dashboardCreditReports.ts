@@ -39,16 +39,16 @@ export function newCreditReportTile(tabId: string, config: Partial<CreditReportT
 export function managedAppConsumptionLayout(tabId = "consumption-managed-apps"): { tabs: DashboardTab[]; tiles: DashboardTile[] } {
   const tile = (title: string, config: Partial<CreditReportTileConfig>, size: DashboardTile["size"] = "medium") =>
     ({ ...newCreditReportTile(tabId, { scope: "managed-apps", ...config }), title, size });
-  return { tabs: [{ id: tabId, name: "Managed app consumption" }], tiles: [
-    tile("Managed app credits", { view: "summary" }, "small"),
-    tile("Billed managed app credits", { view: "summary", metric: "billed" }, "small"),
-    tile("Nonbilled managed app credits", { view: "summary", metric: "nonbilled" }, "small"),
-    tile("Managed app credits over time", { view: "line", grain: "day" }, "large"),
-    tile("Rolling 30-day managed app credits", { view: "rolling30" }, "large"),
-    tile("Managed app credits by current environment group", { view: "ranking", dimension: "group" }),
-    tile("Managed app credits by environment", { view: "ranking", dimension: "environment" }),
-    tile("Managed app consumption breakdown", { view: "table", dimension: "resource" }, "large"),
-    tile("AppStudio feature consumption", { view: "table", dimension: "Feature" }, "large"),
+  return { tabs: [{ id: tabId, name: "App build costs" }], tiles: [
+    tile("Reported app build credits", { view: "summary" }, "small"),
+    tile("Billed app build credits", { view: "summary", metric: "billed" }, "small"),
+    tile("Nonbilled app build credits", { view: "summary", metric: "nonbilled" }, "small"),
+    tile("App build credits over time", { view: "line", grain: "day" }, "large"),
+    tile("Rolling 30-day app build credits", { view: "rolling30" }, "large"),
+    tile("App build credits by current environment group", { view: "ranking", dimension: "group" }),
+    tile("App build credits by environment", { view: "ranking", dimension: "environment" }),
+    tile("Build creation cost by app", { view: "table", dimension: "resource" }, "large"),
+    tile("App build credits by feature", { view: "table", dimension: "Feature" }, "large"),
   ] };
 }
 

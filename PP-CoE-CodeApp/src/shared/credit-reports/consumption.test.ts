@@ -20,6 +20,25 @@ const inventory: ConsumptionInventory = {
 };
 
 describe("consumption projections", () => {
+  it("does not display an AppStudio scenario as an app name or merge distinct reported app IDs", () => {
+    const sources = ["app-one", "app-two", ""].map((id) => ({
+      ...row("2026-11-01", "dev", id, 3, 1),
+      cells: { ResourceID: id, ResourceName: " CopilotStudio_AppStudio ", ScenarioName: MANAGED_APP_SCENARIO },
+    }));
+    const unmatched = prepareConsumptionRows(sources);
+    expect(unmatched.map((row) => row.resourceName)).toEqual(["app-one", "app-two", "App ID not reported"]);
+    expect(groupConsumption(unmatched, "resource", "total")).toHaveLength(3);
+    const matched = prepareConsumptionRows(sources, undefined, {
+      loadedAt: "2026-11-24T00:00:00Z",
+      apps: [{ environmentId: "dev", resourceId: "app-one", name: "Expense app" }],
+      environments: [],
+    });
+    expect(matched.map((row) => [row.resourceName, row.managedAppMatch])).toEqual([
+      ["Expense app", "matched"], ["app-two", "notFound"], ["App ID not reported", "notFound"],
+    ]);
+    expect(totalConsumption(matched).total).toBe(12);
+    expect(sources[0].cells.ResourceName).toBe(" CopilotStudio_AppStudio ");
+  });
   it("joins managed app names and groups by environment-qualified IDs only within the AppStudio scenario", () => {
     const appInventory: ManagedAppConsumptionInventory = {
       loadedAt: "2026-11-24T00:00:00Z",

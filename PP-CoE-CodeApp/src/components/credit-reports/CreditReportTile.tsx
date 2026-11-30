@@ -36,7 +36,7 @@ const useTileStyles = makeStyles({
 export function CreditReportTile({ tile, source, editable, className, onEdit, onDelete, onDuplicate, tabs, onMoveToTab }: CreditReportTileProps) {
   const tileStyles = useTileStyles(), config = tile.creditReport;
   const funding = config?.reportName === "BillingDetailsPerEnvironment";
-  return <DashboardTileFrame tile={tile} ariaLabel={tile.title} description={funding ? "Credit funding" : "Credit consumption"}
+  return <DashboardTileFrame tile={tile} ariaLabel={tile.title} description={funding ? "Credit funding" : config?.scope === "managed-apps" ? "Copilot Studio build credits" : "Credit consumption"}
     actionsLabel={`Actions for ${tile.title}`} editable={editable} className={className} onEdit={onEdit}
     onDelete={onDelete} onDuplicate={onDuplicate} tabs={tabs} onMoveToTab={onMoveToTab}>
     <div className={tileStyles.content}>
@@ -137,17 +137,32 @@ function CreditReportTileBody({ tile, source }: { tile: DashboardTile; source: C
     {config.view === "table" && <>
       <div className={tileStyles.tableWrap} tabIndex={0} role="region" aria-label={`${tile.title} table scroll area`}>
         <table className={baseStyles.table} aria-label={tile.title}><thead><tr>
-          <th className={baseStyles.th}>{config.scope === "managed-apps" && config.dimension === "resource" ? "Managed app instance" : CREDIT_REPORT_DIMENSIONS.find((dimension) => dimension.value === config.dimension)?.label || "Environment"}</th>
+          <th className={baseStyles.th}>{config.scope === "managed-apps" && config.dimension === "resource" ? "App" : CREDIT_REPORT_DIMENSIONS.find((dimension) => dimension.value === config.dimension)?.label || "Environment"}</th>
+          {config.scope === "managed-apps" && config.dimension === "resource" && <>
+            <th className={baseStyles.th}>Environment</th><th className={baseStyles.th}>Reported resource ID</th>
+          </>}
           {config.metric !== "nonbilled" && <th className={baseStyles.th}>{labels.first}</th>}
           {config.metric !== "billed" && <th className={baseStyles.th}>{labels.second}</th>}
           {config.metric === "total" ? <th className={baseStyles.th}>Total credits</th> : <th className={baseStyles.th}>Share</th>}
         </tr></thead>
           <tbody>{data.groups.slice(0, visibleRows).map((group) => {
+            const resource = config.dimension === "resource" ? selected.find((row) => row.resourceKey === group.key) : undefined;
+            const appResource = config.scope === "managed-apps" && config.dimension === "resource";
             const share = amount <= 0 || selected.some((row) => row.source.first < 0 || row.source.second < 0) ? null
               : (config.metric === "billed" ? group.first : config.metric === "nonbilled" ? group.second : group.total) / amount;
             return <tr key={group.key}><td className={mergeClasses(baseStyles.td, tileStyles.resource)}><Button className={styles.button} appearance="subtle" title={group.detail || undefined} disabled={!group.key && config.dimension !== "group"}
               onClick={() => drill(group, config.dimension || "environment")}>{config.dimension === "family" && !group.key ? "Not mapped to an agent schema" : group.label}</Button>
-              {config.dimension === "resource" && <div className={styles.muted}>{projection.rows.find((row) => row.resourceKey === group.key)?.environmentName}</div>}</td>
+              {appResource && resource?.managedAppMatch !== "matched" && <div className={styles.muted}>
+                {!resource?.source.cells.ResourceID?.trim() ? "Cannot identify an app: resource ID not reported."
+                  : resource.managedAppMatch === "ambiguous" ? "Conflicting inventory matches."
+                  : resource.managedAppMatch === "notFound" ? "App name not matched to current inventory."
+                  : source.appInventoryStatus === "loading" ? "Matching app name..."
+                  : source.appInventoryStatus === "error" ? "App name matching failed. Retry above."
+                  : "Match managed app inventory above to resolve the app name."}
+              </div>}
+              {config.dimension === "resource" && !appResource && <div className={styles.muted}>{resource?.environmentName}</div>}</td>
+              {appResource && <><td className={baseStyles.td}>{resource?.environmentName}</td>
+                <td className={mergeClasses(baseStyles.td, tileStyles.resource)}>{resource?.source.cells.ResourceID?.trim() || "Not reported"}</td></>}
               {config.metric !== "nonbilled" && <td className={baseStyles.td}>{creditAmount(group.first)}</td>}
               {config.metric !== "billed" && <td className={baseStyles.td}>{creditAmount(group.second)}</td>}
               <td className={baseStyles.td}>{config.metric === "total" ? creditAmount(group.total) : share === null ? "Not applicable" : `${(share * 100).toFixed(1)}%`}</td></tr>;

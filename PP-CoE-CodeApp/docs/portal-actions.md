@@ -123,7 +123,7 @@ resource view, so no external portal applies.
 | Kind                 | Entity kinds                                                                 | URL template                                                                                          |
 | ---                  | ---                                                                          | ---                                                                                                   |
 | `copilotStudio`      | `agent`                                                                      | `https://copilotstudio.microsoft.com/environments/{env}/bots/{id}/overview`                           |
-| `ppac`               | `environment`, `environmentGroup`                                            | env → `.../manage/environments/environment/{id}/hub`; group → `.../manage/envgroups/{id}/details`     |
+| `ppac`               | `environment`, `environmentGroup`                                            | env → `.../manage/environments/environment/{id}/hub`; group → `.../manage/environmentGroups/{id}`     |
 | `ppacMcsCredits`     | `environment`                                                                | `https://admin.preview.powerplatform.microsoft.com/billing/licenses/CopilotStudio/environmentview/{env}` |
 | `powerAppsMaker`     | `canvasApp`, `modelDrivenApp`, `codeApp`, `appBuilderApp`, `environment`     | canvas → `.../environments/{env}/canvas/canvasapps/{id}/details`; others → `.../environments/{env}/apps/{id}`; env → `.../environments/{env}/apps` |
 | `powerAutomateMaker` | `cloudFlow`, `agentFlow`, `workflowAgentFlow`, `environment`                 | flow → `.../environments/{env}/flows/{id}/details`; env → `.../environments/{env}/flows`              |

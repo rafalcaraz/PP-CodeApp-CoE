@@ -3,16 +3,18 @@ import { Badge, Button, Checkbox, Text } from "@fluentui/react-components";
 import {
   initializeCreditReportRetention, setCreditReportRetention, useCreditReportRetention,
 } from "../../shared/credit-reports";
-import { ErrorPane } from "../../components/Status";
-import { useCostStyles } from "./styles";
+import { ErrorPane } from "../Status";
+import { useCreditStyles } from "./styles";
 
 export function CreditReportRetention() {
-  const styles = useCostStyles(), state = useCreditReportRetention();
+  const styles = useCreditStyles(), state = useCreditReportRetention();
   const [consent, setConsent] = useState(false);
   useEffect(() => { void initializeCreditReportRetention(); }, []);
-  return <details className={styles.list}><summary>Browser history and privacy</summary>
+  const status = !state.ready ? "Checking saved reports" : state.error ? "Report storage needs attention"
+    : state.busy ? "Saving reports..." : state.enabled ? "Reports saved in this browser" : "Session only - reports are lost on reload";
+  return <section className={styles.list} aria-label="Report storage">
+    <details className={styles.list}><summary>Report storage · <Badge appearance="outline">{status}</Badge></summary>
     <Text>Retention is opt-in. Saved originals and capture provenance contain tenant data and stay in this browser profile on this app origin. They are not encrypted by this app, synced across devices, or stored in Dataverse. Do not enable on a shared browser profile. Browser cleanup or eviction can remove history; keep ZIP backups.</Text>
-    <Badge appearance="outline">{!state.ready ? "Checking browser history" : state.error ? "Retention needs attention" : state.busy ? "Updating browser history" : state.enabled ? "Browser retention enabled" : "Session memory only"}</Badge>
     {!state.enabled && <Checkbox label="I consent to keeping these tenant reports in this browser profile" checked={consent} onChange={(_, data) => setConsent(data.checked === true)} />}
     <div className={styles.row}>
       <Button disabled={!state.ready || state.busy || (!state.enabled && !consent)} onClick={() => void setCreditReportRetention(true)}>
@@ -21,6 +23,7 @@ export function CreditReportRetention() {
       <Button disabled={!state.ready || state.busy} onClick={() => { setConsent(false); void setCreditReportRetention(false); }}>Disable and delete saved browser reports</Button>
     </div>
     {state.savedAt && <Text size={200}>Last browser save: {state.savedAt}. Limit: 100 MiB of originals. No automatic eviction by this app.</Text>}
+    </details>
     {state.error && <ErrorPane title="Browser retention needs attention" message={state.error} />}
-  </details>;
+  </section>;
 }

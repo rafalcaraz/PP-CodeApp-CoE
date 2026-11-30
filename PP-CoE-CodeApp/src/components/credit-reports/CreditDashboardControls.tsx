@@ -3,6 +3,7 @@ import { Button, Field, Input, Select, Text, makeStyles, tokens } from "@fluentu
 import { DismissRegular, FilterRegular } from "@fluentui/react-icons";
 import { MANAGED_APP_SCENARIO, type ConsumptionGrain } from "../../shared/credit-reports";
 import { CreditInventoryMatching } from "./CreditInventoryMatching";
+import { CreditReportRetention } from "./CreditReportRetention";
 import { useCreditStyles } from "./styles";
 import type { useCreditDashboard } from "./useCreditDashboard";
 
@@ -65,6 +66,7 @@ export function CreditDashboardControls({ dashboard, onManage, matchingInline = 
       </div>
     </div>
     {report?.observedRange && <Text className={controls.status}>Loaded dates: {report.observedRange.startDate} - {report.observedRange.endDate} UTC · Blank dates use the loaded report range.</Text>}
+    <CreditReportRetention />
     {active.length > 0 && <div className={styles.row} aria-label="Active reporting filters">
       {active.map(([key, value]) => <Button key={key} size="small" appearance="subtle" icon={<DismissRegular />} iconPosition="after"
         aria-label={`Clear ${filterLabels[key] || key}: ${readableFilter(key, value)}`} onClick={() => source.change({ [key]: undefined })}>

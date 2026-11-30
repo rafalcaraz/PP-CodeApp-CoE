@@ -188,7 +188,7 @@ describe("independent group-copy assessment", () => {
     expect(result.limitations.join(" ")).toContain("authorization");
     expect(createGroup).not.toHaveBeenCalled();
     expect(createPolicy).not.toHaveBeenCalled();
-    expect(groupPortalUrl("synthetic group")).toContain("/manage/envgroups/synthetic%20group/details");
+    expect(groupPortalUrl("synthetic group")).toBe("https://admin.powerplatform.microsoft.com/manage/environmentGroups/synthetic%20group");
   });
   it("discloses the exact uncopiable Model A setting and missing ACP", () => {
     const source = evidence([]);

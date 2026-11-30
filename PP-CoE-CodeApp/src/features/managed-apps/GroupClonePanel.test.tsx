@@ -137,7 +137,7 @@ describe("independent copy panel (synthetic UI evidence)", () => {
     prepare.mockResolvedValue({ ok: true, data: partialPlan });
     const outcome: CloneOutcome = {
       operation: { ...operation(), skipped, phase: "created-with-omissions", destinationId: "returned-group-id", policyId: "returned-policy-id" },
-      destinationUrl: "https://admin.powerplatform.microsoft.com/manage/envgroups/returned-group-id/details",
+      destinationUrl: "https://admin.powerplatform.microsoft.com/manage/environmentGroups/returned-group-id",
       message: "Created with omissions; governance is incomplete.",
     };
     execute.mockResolvedValue(outcome);
@@ -353,7 +353,7 @@ describe("independent copy panel (synthetic UI evidence)", () => {
     prepare.mockResolvedValue({ ok: true, data: plan([]) });
     const outcome: CloneOutcome = {
       operation: { ...operation(), phase: "verified", destinationId: "returned-group-id", policyId: "returned-policy-id" },
-      destinationUrl: "https://admin.powerplatform.microsoft.com/manage/envgroups/returned-group-id/details",
+      destinationUrl: "https://admin.powerplatform.microsoft.com/manage/environmentGroups/returned-group-id",
       message: "Synthetic verified copy",
     };
     execute.mockResolvedValue(outcome);
