@@ -10,6 +10,7 @@
  * but not contractual; broken links should be reported and tweaked here.
  */
 import { createElement } from "react";
+import { ppacEnvironmentGroupUrl } from "../../shared/portal-actions/urls";
 import {
   BotRegular,
   AppsRegular,
@@ -74,9 +75,7 @@ export const PORTAL_REGISTRY: PortalDefinition[] = [
       ctx.entityKind === "environment" || ctx.entityKind === "environmentGroup",
     buildUrl: (ctx) => {
       if (ctx.entityKind === "environmentGroup") {
-        return `${PPAC_BASE}/manage/envgroups/${encodeURIComponent(
-          ctx.entityId
-        )}/details`;
+        return ppacEnvironmentGroupUrl(ctx.entityId);
       }
       // environment
       return `${PPAC_BASE}/manage/environments/environment/${encodeURIComponent(

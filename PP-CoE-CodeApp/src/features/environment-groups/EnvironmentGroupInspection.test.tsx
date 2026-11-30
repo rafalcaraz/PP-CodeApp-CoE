@@ -197,7 +197,7 @@ describe("Environment group inspection via app-composed public APIs (synthetic)"
     const outcome: CloneOutcome = {
       operation: { ...record, phase: "created-with-omissions", destinationId: "created-group", policyId: "created-acp" },
       message: "Synthetic copy created with omissions. Governance is incomplete.",
-      destinationUrl: "https://admin.powerplatform.microsoft.com/manage/envgroups/created-group/details",
+      destinationUrl: "https://admin.powerplatform.microsoft.com/manage/environmentGroups/created-group",
     };
     execute.mockResolvedValue(outcome);
     renderDetail(); await openInspection();

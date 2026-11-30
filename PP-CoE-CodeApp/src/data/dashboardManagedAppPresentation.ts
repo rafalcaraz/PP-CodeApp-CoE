@@ -1,5 +1,23 @@
 import type { DashboardTile, TileViz } from "./dashboards";
 
+const buildTitles: Record<string, string> = {
+  "Managed app credits": "Reported app build credits",
+  "Billed managed app credits": "Billed app build credits",
+  "Nonbilled managed app credits": "Nonbilled app build credits",
+  "Managed app credits over time": "App build credits over time",
+  "Rolling 30-day managed app credits": "Rolling 30-day app build credits",
+  "Managed app credits by current environment group": "App build credits by current environment group",
+  "Managed app credits by environment": "App build credits by environment",
+  "Managed app consumption breakdown": "Build creation cost by app",
+  "AppStudio feature consumption": "App build credits by feature",
+};
+
+export function reviseManagedAppBuildTile(tile: DashboardTile): DashboardTile {
+  const title = tile.source === "credit-report" && tile.creditReport?.scope === "managed-apps" && Object.hasOwn(buildTitles, tile.title)
+    ? buildTitles[tile.title] : undefined;
+  return title ? { ...tile, title } : tile;
+}
+
 const groupColumns: NonNullable<TileViz["tableColumns"]> = [
   { field: "groupName", header: "Environment group", linkTo: "environment-group", titleField: "groupId" },
   { field: "apps", header: "Apps" }, { field: "environments", header: "Environments" },

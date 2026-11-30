@@ -383,7 +383,7 @@ describe("ManagedAppsView", () => {
     const outcome: CloneOutcome = {
       operation: { ...operation, phase, destinationId: "returned-group", policyId: "returned-policy", skipped },
       message: phase === "verified" ? "Synthetic verified independent copy" : "Synthetic partial copy: governance incomplete",
-      destinationUrl: "https://admin.powerplatform.microsoft.com/manage/envgroups/returned-group/details",
+      destinationUrl: "https://admin.powerplatform.microsoft.com/manage/environmentGroups/returned-group",
     };
     executeGroupClone.mockResolvedValue(outcome);
     renderView();
@@ -609,7 +609,7 @@ describe("ManagedAppsView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Inspect ACP permissions" }));
     const input = await screen.findByRole("textbox", { name: "New group name" });
     expect(screen.getAllByText("ReviewOnlyRule").length).toBeGreaterThan(0);
-    expect(screen.getByText("Open / configure this group in Power Platform admin center")).toHaveAttribute("href", "https://admin.powerplatform.microsoft.com/manage/envgroups/group-one/details");
+    expect(screen.getByText("Open / configure this group in Power Platform admin center")).toHaveAttribute("href", "https://admin.powerplatform.microsoft.com/manage/environmentGroups/group-one");
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "New empty group" } });
     fireEvent.click(await screen.findByRole("button", { name: "Review copy" }));

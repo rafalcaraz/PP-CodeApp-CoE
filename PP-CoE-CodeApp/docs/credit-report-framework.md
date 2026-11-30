@@ -469,11 +469,13 @@ index both inventory `name`/`AgentRow.id` and documented `botId` as aliases, alw
 qualified by environment. A conflicting alias mapping stays unresolved. No
 display-name, Entra application-ID or fuzzy join is performed.
 
-### Managed app consumption
+### App build costs
 
-New Consumption & Value templates include an editable **Managed app consumption**
+New Consumption & Value templates include an editable **App build costs**
 tab. Existing saved dashboards can add it with **Add managed app tab**, without
-replacing or resetting their existing tiles. Each app tile persists
+replacing or resetting their existing tiles. Saved default managed-app consumption
+tab/tile labels upgrade on read without changing IDs, layout, configuration or
+custom names, and persist on the next dashboard write. Each app tile persists
 `creditReport.scope: "managed-apps"`; this intersects the current reporting
 filters with the exact `ScenarioName: CopilotStudio_AppStudio`. App and non-app
 credits are never mixed in these tiles. A report without `ScenarioName` reports
@@ -481,7 +483,12 @@ unavailable attribution rather than assuming a zero app total.
 
 The tab provides total/billed/nonbilled credits, a daily credit line, a rolling
 30-day line, current environment-group and environment rankings, an app-instance
-table and feature breakdown. Selecting group, environment and app progressively
+**Build creation cost by app** table and feature breakdown. The table shows app
+name, environment and the reported resource ID as separate visible fields. If
+`ResourceName` repeats the AppStudio scenario, it is not used as an app name:
+the reported ID remains visible until inventory matching resolves the name.
+Not-yet-matched, missing and conflicting matches are explicit, including rows
+without a resource ID. Selecting group, environment and app progressively
 filters the same lines/totals. Names join exact environment ID + resource ID to
 current managed (`microsoftApp`) inventory. App names, environment names and
 group membership reuse the Managed Apps Estate reader without fetching ACP rule
@@ -490,9 +497,14 @@ no longer present in current app inventory. Unmatched AppStudio resources remain
 in totals; same names or IDs in different environments are not fuzzy matched.
 Current groups are not claimed as historical membership.
 
-AppStudio is a combined scenario bucket: building versus playing is not
-distinguished until the source reports a reliable classification. Credits are
-not currency. The line connects adjacent reported points only, retaining null
+The AppStudio perspective is labeled **Copilot Studio build credits**. Current
+Managed Runtime documentation separates building (including authoring, testing
+and evaluation) from runtime, which uses Power Apps Premium or user-based
+Copilot Managed Runtime spending policies. These report tiles are not total app
+lifecycle cost or per-user runtime charges, and do not infer finer build-phase
+classification from a scenario name. See
+[Managed Runtime licensing and credits](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/apps/licensing-credits).
+Credits are not currency. The line connects adjacent reported points only, retaining null
 activity gaps. Rolling values are **observed credits over the 30 UTC calendar
 days ending on each plotted date**, including available lookback before From.
 Date filters bound plotted endpoints, not that lookback; all other consumption
@@ -508,7 +520,11 @@ confirmation and is discarded when consumption scope changes. **Manage Daily rep
 data** opens Capture analysis for uploads, requests, tenant assignments, originals,
 exports and opt-in browser retention. Enabling retention is necessary to restore
 report originals after a browser reload; saving a dashboard alone does not retain
-its data.
+its data. The shared **Report storage** control is also visible directly on the
+dashboard, showing whether reports will survive reload and allowing explicit
+browser-profile consent to retention. Storage failures remain visible outside
+the disclosure. This does not persist inventory matches or enable retention
+automatically on shared browsers.
 
 Allocation snapshot tables expose all environment/entitlement/policy rows via Show more,
 including duplicate rows on the latest day. Funding does not expose resource,

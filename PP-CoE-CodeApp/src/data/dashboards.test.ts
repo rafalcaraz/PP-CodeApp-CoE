@@ -66,6 +66,26 @@ function legacyDashboard(id: string, tiles: DashboardTile[]): Record<string, unk
 }
 
 describe("normalizeDashboard", () => {
+  it("upgrades old app-consumption labels without changing IDs, layout, filters or custom names", () => {
+    const original = tile("app", {
+      source: "credit-report", tabId: "app-build",
+      title: "Managed app consumption breakdown",
+      creditReport: { scope: "managed-apps", reportName: "FeatureDetailsPerResource", view: "table", dimension: "resource", metric: "billed" },
+    });
+    const custom = { ...original, id: "custom", title: "My app budget" };
+    const unrelated = { ...original, id: "unrelated", creditReport: { ...original.creditReport!, scope: undefined } };
+    const dashboard: Dashboard = {
+      id: "build-costs", name: "Reporting", description: "", createdAt: "", updatedAt: "",
+      tabs: [{ id: "app-build", name: "Managed app consumption" }, { id: "custom-tab", name: "My costs" }],
+      tiles: [original, custom, unrelated],
+    };
+    const normalized = normalizeDashboard(dashboard);
+    expect(normalized.tabs).toEqual([{ id: "app-build", name: "App build costs" }, { id: "custom-tab", name: "My costs" }]);
+    expect(normalized.tiles[0]).toEqual({ ...original, title: "Build creation cost by app" });
+    expect(normalized.tiles[1]).toBe(custom);
+    expect(normalized.tiles[2]).toBe(unrelated);
+    expect(normalizeDashboard(normalized)).toBe(normalized);
+  });
   it("backfills a default tab and assigns orphan tiles to it (legacy v2 shape)", () => {
     const legacy = legacyDashboard("d1", [tile("t1"), tile("t2")]) as unknown as Dashboard;
     const normalized = normalizeDashboard(legacy);

@@ -22,7 +22,7 @@ export function CreditInventoryMatching({ dashboard, managedApps = false }: { da
       {matching && <Spinner size="tiny" label="Matching report IDs..." />}
       {inventory && <Text size={200}>{counts.matched.toLocaleString()} of {counts.total.toLocaleString()} reported resource instances {managedApps ? "match current managed app inventory." : "have a matched agent schema."}</Text>}
     </div>
-    {managedApps && <Text size={200}>AppStudio usage is reported together; building versus playing is not distinguished. Match environment ID + resource ID for current app names and environment groups.</Text>}
+    {managedApps && <Text size={200}>Copilot Studio app build credits cover authoring, testing and evaluation. App runtime is billed separately. Match environment ID + resource ID to show current app names and environment groups; credits are not currency.</Text>}
     {!managedApps && !inventory && !matching && <Text size={200}>Match environment ID + agent ID to resolve schema families. Matching has not completed; this does not mean your agents cannot be resolved.</Text>}
     {!dashboard.inventoryConfirmed && <div className={styles.list}>
       <Text size={200} className={styles.muted}>{scope?.label}</Text>

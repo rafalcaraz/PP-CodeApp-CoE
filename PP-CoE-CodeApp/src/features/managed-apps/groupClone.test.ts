@@ -1013,7 +1013,7 @@ describe("guarded creation orchestration (synthetic backend contracts)", () => {
     const h = await harness();
     const result = await h.run();
     expect(result.operation.phase).toBe("verified");
-    expect(result.destinationUrl).toContain("/manage/envgroups/new-group-id/details");
+    expect(result.destinationUrl).toBe("https://admin.powerplatform.microsoft.com/manage/environmentGroups/new-group-id");
     expect(h.backend.createRule).toHaveBeenCalledWith("new-group-id", ruleCreateBody(h.plan.rules[0], "new-group-id"));
     expect(h.backend.assign).toHaveBeenCalledWith("new-policy-id", "new-group-id");
     expect(h.backend.patchPolicy).not.toHaveBeenCalled();

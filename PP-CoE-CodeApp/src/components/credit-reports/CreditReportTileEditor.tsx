@@ -28,7 +28,7 @@ export function CreditReportTileEditor({ tile: initial, source, onSave, onClose 
       {!funding && <Field label="Report population"><Select value={config.scope || ""} onChange={(_, data) =>
         change({ scope: data.value === "managed-apps" ? "managed-apps" : undefined,
           ...(data.value === "managed-apps" ? { dimension: config.dimension === "family" ? "environment" : config.dimension, ...(config.view === "family" ? { view: "line" } : {}) } : {}) })}>
-        <option value="">All reported resources</option><option value="managed-apps">Managed app scenario (AppStudio)</option>
+        <option value="">All reported resources</option><option value="managed-apps">Copilot Studio app building (AppStudio)</option>
       </Select></Field>}
       <Field label="Report visualization"><Select value={config.view} onChange={(_, data) => change({ view: data.value as CreditReportTileView })}>
         {CREDIT_REPORT_VIEWS.filter((view) => funding || config.scope === "managed-apps" ? view.value !== "family" && (funding || view.value !== "allocations") : view.value !== "allocations").map((view) => <option key={view.value} value={view.value}>{view.label}</option>)}

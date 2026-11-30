@@ -10,7 +10,7 @@
 
 import { ResourceType, type QuerySpec, type ResourceTypeValue } from "./inventory";
 import type { Clause } from "../generated/models/PowerPlatformforAdminsV2Model";
-import { isRetiredManagedAppsDefaultTile, reviseManagedAppsEstateTile } from "./dashboardManagedAppPresentation";
+import { isRetiredManagedAppsDefaultTile, reviseManagedAppBuildTile, reviseManagedAppsEstateTile } from "./dashboardManagedAppPresentation";
 import type { CreditReportTileConfig } from "./dashboardCreditReports";
 
 export type TileVizType = "kpi" | "table" | "bar" | "pie" | "line" | "combo" | "stackedBar";
@@ -207,9 +207,13 @@ function writeStore(items: Dashboard[]): void {
  *  React reference equality intact for callers that memo on dashboard. */
 export function normalizeDashboard(d: Dashboard): Dashboard {
   const hasTabs = Array.isArray(d.tabs) && d.tabs.length > 0;
-  const tabs: DashboardTab[] = hasTabs
+  const storedTabs: DashboardTab[] = hasTabs
     ? d.tabs!
     : [{ id: DEFAULT_TAB_ID, name: DEFAULT_TAB_NAME }];
+  const tabs = storedTabs.map((tab) => tab.name === "Managed app consumption"
+    && d.tiles.some((tile) => tile.tabId === tab.id && tile.source === "credit-report" && tile.creditReport?.scope === "managed-apps")
+    ? { ...tab, name: "App build costs" } : tab);
+  const tabsChanged = tabs.some((tab, index) => tab !== storedTabs[index]);
   const validIds = new Set(tabs.map((t) => t.id));
   const fallbackId = tabs[0].id;
 
@@ -219,14 +223,14 @@ export function normalizeDashboard(d: Dashboard): Dashboard {
     tilesChanged = true;
     return false;
   }).map((t) => {
-    const revised = reviseManagedAppsEstateTile(t);
+    const revised = reviseManagedAppBuildTile(reviseManagedAppsEstateTile(t));
     if (revised !== t) tilesChanged = true;
     if (revised.tabId && validIds.has(revised.tabId)) return revised;
     tilesChanged = true;
     return { ...revised, tabId: fallbackId };
   });
 
-  if (hasTabs && !tilesChanged) return d;
+  if (hasTabs && !tilesChanged && !tabsChanged) return d;
   return { ...d, tabs, tiles };
 }
 
