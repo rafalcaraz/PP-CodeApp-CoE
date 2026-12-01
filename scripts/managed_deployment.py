@@ -3,7 +3,9 @@
 import argparse
 import copy
 import hashlib
+import io
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -427,6 +429,8 @@ def main():
 
 
 if __name__ == "__main__":
+    private_logs = io.StringIO()
+    logging.basicConfig(stream=private_logs, level=logging.WARNING, force=True)
     try:
         main()
     except Exception as error:
@@ -437,7 +441,8 @@ if __name__ == "__main__":
             path = Path(destination)
             path.mkdir(parents=True, exist_ok=True)
             (path / f"failure-{time.time_ns()}.encrypted.json").write_bytes(encrypt_backup(
-                str(error).encode("utf-8"), key.encode("ascii"), {"schema": 1, "kind": "failure"},
+                json.dumps({"error": str(error), "logs": private_logs.getvalue()}).encode("utf-8"),
+                key.encode("ascii"), {"schema": 1, "kind": "failure"},
             ))
         print(f"Managed validation failed ({type(error).__name__}); inspect the per-app deployment ledger.",
               file=sys.stderr)
