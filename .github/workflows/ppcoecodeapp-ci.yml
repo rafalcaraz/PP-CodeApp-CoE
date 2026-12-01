@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Validate deployment workflow expressions and contexts
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/deploy-validation.yml .github/workflows/ppcoecodeapp-ci.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/deploy-validation.yml .github/workflows/ppcoecodeapp-ci.yml .github/workflows/release.yml
 
   quality:
     name: ${{ matrix.app }} - lint, test, build
@@ -79,5 +79,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check -r scripts/requirements-alm.txt
-      - name: Managed deployment safety tests
-        run: python -m unittest discover -s scripts -p "test_managed_deployment*.py"
+      - name: Deployment and release safety tests
+        run: python -m unittest discover -s scripts -p "test_*.py"
