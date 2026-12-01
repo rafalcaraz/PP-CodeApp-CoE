@@ -15,18 +15,8 @@ tenant.
 **Two-app repository:** `PP-CoE-CodeApp/` remains the inventory/governance app,
 including Power Platform credit reporting and its existing Graph enrichment.
 `CostControls-CodeApp/` now owns the separate MAC/Graph Cost Controls playground,
-reporting, policies and credit requests, with only its own custom-connector
-registration. CostControls is provisioned and published separately in `ralop-prov`,
-with verified, sanitized managed and unmanaged solution baselines. Its source-built
-managed package has imported into the separate Diamond tenant; player launch,
-consent and a user-confirmed balance read are verified. CoE `1.1.0.12` is now
-published to dev and upgraded in Diamond without MAC registration or solution
-ownership, preserving both app identities and the standalone app's bindings.
-After the upgrade, standalone balances loaded again and the user confirmed the
-updated CoE opens an inventory list after reloading the player.
-Both apps have genuine managed and unmanaged source baselines. See
-[`solution/README.md`](solution/README.md) for the source-first CI/CD model,
-separate solution baselines and cloud-cutover prerequisites.
+reporting, policies and credit requests, with its own app identity and
+custom-connector registration.
 
 ![Dashboards](PP-CoE-CodeApp/docs/img/01-dashboards.png)
 

@@ -1,19 +1,8 @@
 # Cost Controls Code App
 
 Standalone React/TypeScript Code App for the Microsoft 365 admin center
-(MAC) Cost Controls Graph-beta custom connector. The app is separately provisioned
-and published in `ralop-prov`, using its own identity in `power.config.json`.
-Verified, sanitized unmanaged and managed baselines are under
-`solution/cost-controls/`. Do not copy the CoE app identity into it.
-The source-built managed `1.0.0.0` package has also imported successfully into
-the separate Diamond tenant, retaining its existing MAC connection and OAuth
-configuration. CoE `1.1.0.12` has since been upgraded separately in Diamond,
-removing its MAC registration and solution ownership while preserving this
-app's identity, registration, MAC binding and OAuth current-value records.
-The corrected HTML-first package launches the standalone UI in Diamond. The user
-completed consent and confirmed the initial balance read. Current balances was
-also re-read successfully after the CoE upgrade. Other operations and other
-users' permissions have not been verified.
+(MAC) Cost Controls Graph-beta custom connector. The app uses its own identity
+in `power.config.json`; do not copy the CoE app identity into it.
 
 ## Local development and validation
 
@@ -82,3 +71,4 @@ validation and deployment gates. `npm run push` selects `--app cost-controls`;
 it updates this existing app and requires deployment authorization. Building locally
 does not validate the exported connector snapshot, destination import,
 runtime consent or any live Graph operation.
+Graph-beta APIs are not supported for production.

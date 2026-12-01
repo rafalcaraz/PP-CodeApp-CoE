@@ -15,44 +15,6 @@ user investigations, policies and credit requests. Its only registered connector
 is `msftcsa_MACCostControlsConnRef`; it does not inherit CoE's Graph HTTP,
 Dataverse, admin connectors, flows or admin-access gate.
 
-**Both apps are provisioned; the CoE cutover is deployed.** CoE `1.1.0.12`
-was published to `ralop-prov` through the guarded publisher and installed as
-a managed **upgrade** in Diamond. Its existing app identity, six non-MAC
-connection bindings and all six flow invoker/dependency mappings were preserved.
-The MAC connector, reference and two OAuth definitions were removed from
-**CoE solution membership only**; standalone CostControls retains all four
-components. Neither app was recreated and no environment component was deleted.
-Genuine CoE unmanaged and managed `1.1.0.12` exports were bundle-verified,
-sanitized and captured in the source directories above.
-
-The newer cloud app was reconciled with the latest merged source before
-publication. Fresh flow exports exposed an older PP API wrapper response
-contract; only its two response expressions were restored to the existing
-repository contract, preserving HTTP response/error details without changing
-connections, invoker mappings or activation state. The resulting source exports,
-actual managed ZIP and destination flow definitions were checked again.
-
-CostControls has its own published app in `ralop-prov` and the
-`CostControlsCodeApp` solution under the
-existing MicrosoftCSA publisher. Its real unmanaged and managed `1.0.0.0`
-baselines were exported, verified against the deployed bundle and sanitized.
-They include all 38 connector operations and only the CostControls registration.
-The source-built managed `1.0.0.0` package also imported successfully into
-Diamond, the separate-tenant validation environment. Its single logical
-connection reference uses Diamond's existing connected MAC connection, and
-the destination OAuth value records were preserved without reading credentials.
-The corrected HTML-first package launches the standalone UI in Diamond. The user
-completed its single-connector consent and confirmed the initial balance read.
-After the CoE upgrade, standalone Current balances was re-read successfully,
-and the user confirmed that the updated CoE loads and an inventory list opens
-after a player reload. The upgrade preserved the standalone app's
-registration, MAC binding and existing OAuth current-value record identities;
-credential values were never selected. These launch, inventory and balance-read
-checks do not validate every operation or other users' permissions.
-
-Automatic dev deployment remains disabled. No branch push or release was
-performed as part of this cutover.
-
 | Component | Purpose |
 |---|---|
 | **Other/Solution.xml** | Solution manifest (unique name, **version**, dependencies, root components) |
@@ -392,15 +354,17 @@ environment-variable references must remain intact.
    OAuth settings or environment-variable values.
 3. CI validates both app builds and their isolated registration/source contracts.
 4. After `dev` passes CI, the separately gated dev job can import source-built
-   unmanaged packages into `ralop-prov`, preserving logical references and
-   invoker mappings. It checks an approved cloud fingerprint first and retains a
-   private pre-import backup; a different fingerprint stops before importing.
+   unmanaged packages into the configured development environment, preserving
+   logical references and invoker mappings. It checks an approved cloud
+   fingerprint first and retains a private pre-import backup; a different
+   fingerprint stops before importing.
 5. Fresh unmanaged **and** managed exports are verified and sanitized into a
    workflow artifact named for the exact commit. Review any source drift in a PR,
    not a bot commit directly to `dev` or `main`.
-6. Before release, manually import the source-built managed package into Diamond
-   using its own bindings and credentials. Verify logical references, player
-   consent and a harmless live read, while preserving the existing CoE registration.
+6. Before release, manually import the source-built managed package into a
+   separate-tenant validation environment using its own bindings and credentials.
+   Verify logical references, player consent and a harmless live read, while
+   preserving the existing CoE registration.
    This cross-tenant check is not automated or enforced by the current workflows.
 7. Promote reviewed, development-validated changes from `dev` to `main` through
    a PR. Both branches run CI; only `dev` triggers development deployment.
@@ -410,10 +374,11 @@ environment-variable references must remain intact.
 
 The dev job is **off by default** (`PP_DEV_DEPLOY_ENABLED` must equal `true`).
 Provision both apps and capture their baselines before enabling it. Configure
-the GitHub environment `ralop-prov` with required reviewers; workflow YAML cannot
-create an approval rule. The job deliberately requires an approved current-cloud
-fingerprint per app, so enabling it is not permission to overwrite unknown maker
-or other-session work. Source changes and cloud cutover are separate operations.
+the development GitHub environment named in the deployment workflow with required
+reviewers; workflow YAML cannot create an approval rule. The job deliberately
+requires an approved current-cloud fingerprint per app, so enabling it is not
+permission to overwrite unknown maker or other-session work. Source changes and
+cloud cutover are separate operations.
 
 ## Capture maker changes for review
 
@@ -421,8 +386,8 @@ Confirm the environment first, then run from the repository root with a **new**
 output directory (prefer a private directory outside the checkout):
 
 ```powershell
-node scripts\pull-solution.mjs --app coe --environment https://ralop-prov.crm.dynamics.com --output "<new-private-capture>"
-node scripts\pull-solution.mjs --app cost-controls --environment https://ralop-prov.crm.dynamics.com --output "<another-new-private-capture>"
+node scripts\pull-solution.mjs --app coe --environment "https://<development-org>.crm.dynamics.com" --output "<new-private-capture>"
+node scripts\pull-solution.mjs --app cost-controls --environment "https://<development-org>.crm.dynamics.com" --output "<another-new-private-capture>"
 ```
 
 The tool checks the explicit environment, exports both package types, validates
@@ -500,7 +465,7 @@ connection IDs or secrets:
 
 | Secret | Description |
 |---|---|
-| `PP_DEV_URL` (variable) | Confirmed `https://ralop-prov.crm.dynamics.com` URL; other targets are rejected |
+| `PP_DEV_URL` (variable) | Confirmed development Dataverse URL; must match the app configuration and guarded deployment target |
 | `PAC_APP_ID`, `PAC_CLIENT_SECRET`, `PAC_TENANT_ID` (secrets) | Deployment identity with appropriate dev access |
 | `COE_DEPLOYMENT_SETTINGS`, `COST_CONTROLS_DEPLOYMENT_SETTINGS` (secrets) | PAC deployment-settings JSON for each app's destination bindings/variables |
 | `COE_APPROVED_CLOUD_SHA256`, `COST_CONTROLS_APPROVED_CLOUD_SHA256` (variables) | Reviewed current-cloud snapshot fingerprints; mismatches stop before import |
@@ -534,8 +499,8 @@ uploaded as workflow artifacts.
    then use a managed stage-and-upgrade rather than an update that leaves the old
    layer behind. Verify that only CoE's MAC ownership disappeared, both app IDs
    and standalone bindings survived, and CoE's remaining flow contracts match.
-   This sequence was exercised in Diamond; verify consent and relevant live calls
-   in every other destination. Already-open player tabs can show cached old code;
+   Verify consent and relevant live calls in every destination.
+   Already-open player tabs can show cached old code;
    use the player's **Refresh** banner to load the new version.
 5. After authorized provisioning, capture both exported baselines, verify
    CostControls consent and relevant calls, then enable protected CI deployment.

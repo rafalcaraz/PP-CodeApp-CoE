@@ -139,6 +139,10 @@ After committing a meaningful chunk of work (a feature, a phase of tests, a refa
 
 ## Conventions
 
+- **Public documentation**: describe product behavior and generic setup, not
+  personal deployment history. Use generic environment roles and placeholder
+  URLs; keep actual tenant/environment names, endpoints and validation diaries
+  in private session artifacts.
 - **UI**: Fluent UI v9 (`@fluentui/react-components`, `@fluentui/react-icons`). Do not introduce v8 imports or other UI libraries.
 - **Styling**: `makeStyles` + `tokens` from Fluent. No inline `style={...}` except for one-off computed values (chart sizing, etc.).
 - **Connector playgrounds**: new connectors must reuse the request/response layout and `ResponseViewer` under `shared/api-explorer/`, including highlighted search, match navigation, line wrapping, and explicit write confirmation. Keep them in the **Playgrounds** navigation group. See `docs/connector-playground.md`.
