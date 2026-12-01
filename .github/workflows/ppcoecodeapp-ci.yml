@@ -1,66 +1,68 @@
-name: PPCoECodeApp CI
+name: Code Apps CI
 
 on:
   push:
-    branches: [main]
+    branches: [dev, main]
     paths:
       - 'PP-CoE-CodeApp/**'
+      - 'CostControls-CodeApp/**'
+      - 'packages/**'
       - 'scripts/**'
-      - 'solution/src/Workflows/**'
-      - 'solution/src/CanvasApps/*.meta.xml'
-      - 'solution/src/Other/Solution.xml'
-      - '.github/workflows/ppcoecodeapp-ci.yml'
+      - 'connectors/**'
+      - 'solution/**'
+      - 'code-apps.json'
+      - '.github/workflows/**'
   pull_request:
-    branches: [main]
-    paths:
-      - 'PP-CoE-CodeApp/**'
-      - 'scripts/**'
-      - 'solution/src/Workflows/**'
-      - 'solution/src/CanvasApps/*.meta.xml'
-      - 'solution/src/Other/Solution.xml'
-      - '.github/workflows/ppcoecodeapp-ci.yml'
+    branches: [dev, main]
+  workflow_call:
+    inputs:
+      app:
+        description: Selected app for an independent release validation
+        required: false
+        type: string
 
-# Cancel in-progress runs when a new commit is pushed to the same branch
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.app || 'all' }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    working-directory: PP-CoE-CodeApp
-
 jobs:
-  build:
-    name: Lint, type-check, build
+  quality:
+    name: ${{ matrix.app }} - lint, test, build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [PP-CoE-CodeApp, CostControls-CodeApp]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: PP-CoE-CodeApp/package-lock.json
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run test:run -- --maxWorkers=2 --testTimeout=20000 --hookTimeout=20000
+      - run: npm run build
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Connection and publishing regression tests
-        working-directory: .
-        run: node --test scripts/connection-config.test.mjs scripts/prepare-code-app-publish.test.mjs scripts/verify-code-app-export.test.mjs scripts/local-connection-bindings.test.mjs scripts/push-code-app.test.mjs
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Type-check
-        run: npx tsc --noEmit
-
-      - name: Test
-        run: npm run test:run
-
-      - name: Build
-        run: npm run build
+  contracts:
+    name: App isolation and solution contracts
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Publishing, generation and ALM regression tests
+        run: node --test --test-reporter=dot scripts/connection-config.test.mjs scripts/prepare-code-app-publish.test.mjs scripts/verify-code-app-export.test.mjs scripts/local-connection-bindings.test.mjs scripts/push-code-app.test.mjs scripts/fixup-generated-models.test.mjs scripts/fixup-generated-app-metadata.test.mjs scripts/solution-alm.test.mjs
+      - run: node scripts/check-code-apps.mjs
+      - run: node connectors/CostControlsCustomConnector/validate.mjs

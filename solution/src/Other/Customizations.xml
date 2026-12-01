@@ -1,5 +1,5 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
-<ImportExportXml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" OrganizationVersion="9.2.26094.166" OrganizationSchemaType="Standard" CRMServerServiceabilityVersion="9.2.26094.00166">
+<?xml version="1.0" encoding="utf-8"?>
+<ImportExportXml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" OrganizationVersion="9.2.26103.175" OrganizationSchemaType="Standard" CRMServerServiceabilityVersion="9.2.26103.00175">
   <Entities />
   <Roles />
   <Workflows />
@@ -12,7 +12,6 @@
   <CustomControls />
   <EntityDataProviders />
   <CanvasApps />
-  <Connectors />
   <connectionreferences>
     <connectionreference connectionreferencelogicalname="msftcsa_HTTPEntraPreAuthGraph">
       <connectionreferencedisplayname>HTTP Entra PreAuth - Graph</connectionreferencedisplayname>
@@ -27,17 +26,6 @@
       <connectionreferencedisplayname>HTTP With Entra - PPAPI</connectionreferencedisplayname>
       <connectorid>/providers/Microsoft.PowerApps/apis/shared_webcontents</connectorid>
       <description>Use https://api.powerplatform.com</description>
-      <iscustomizable>1</iscustomizable>
-      <promptingbehavior>0</promptingbehavior>
-      <statecode>0</statecode>
-      <statuscode>1</statuscode>
-    </connectionreference>
-    <connectionreference connectionreferencelogicalname="msftcsa_MACCostControlsConnRef">
-      <connectionreferencedisplayname>MAC CostControls ConnRef</connectionreferencedisplayname>
-      <connectorid>/providers/Microsoft.PowerApps/apis/shared_msftcsa-5fcostcontrosl-2dcustomconn-5f55e4fbc80e016c41</connectorid>
-      <customconnectorid>
-        <connectorid>e0dbad29-b3dd-4ded-a387-6134407015a4</connectorid>
-      </customconnectorid>
       <iscustomizable>1</iscustomizable>
       <promptingbehavior>0</promptingbehavior>
       <statecode>0</statecode>

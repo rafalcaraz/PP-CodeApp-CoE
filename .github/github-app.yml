@@ -1,0 +1,7 @@
+instructions: |
+  Read .github/copilot-instructions.md before changing this repository.
+  Start ordinary work from dev and target feature pull requests at dev.
+  main is the stable release branch: only promote this repository's dev branch
+  into main through an explicitly authorized release-promotion pull request.
+  Never push directly to dev or main, or infer permission to merge or release.
+  Worktree isolation does not isolate the shared Power Platform cloud apps.

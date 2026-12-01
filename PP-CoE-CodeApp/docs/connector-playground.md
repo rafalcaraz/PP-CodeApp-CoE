@@ -41,7 +41,7 @@ Use the next/previous buttons or Enter/Shift+Enter to jump between matches;
 Escape clears the search. **Wrap lines** controls long-line display. The last
 response remains searchable even when the action filters have no matches.
 
-All three playgrounds share **Copy response**, which copies the complete text
+The CoE playgrounds and the separate Cost Controls app share **Copy response**, which copies the complete text
 of the selected response tab, unaffected by search highlights or line wrapping.
 Expand **Response headers** to inspect and copy exposed headers, including
 `Location`, `Retry-After`, and `ETag`. A separate **Copy submitted request**
@@ -60,8 +60,11 @@ Copied content can contain sensitive tenant data; share it carefully.
 
 ## Standard for future connectors
 
-New connector playgrounds must reuse `shared/api-explorer/playgroundStyles.ts`,
-`SchemaField`, and `ResponseViewer` rather than introduce a separate interface.
+New connector playgrounds must reuse `@ppcoe/api-explorer/playgroundStyles`,
+`SchemaField`, and `ResponseViewer` from `packages/api-explorer` rather than
+introduce a separate interface. CoE's `shared/api-explorer/*` paths remain
+compatibility re-exports. The MAC Cost Management API playground now lives in
+`CostControls-CodeApp`, with only its custom connector registered.
 Keep request inputs and the last response in distinct responsive panels, with
 highlighted response search, match counts, next/previous navigation, and line
 wrapping. Group these pages under **Playgrounds** in the left navigation.

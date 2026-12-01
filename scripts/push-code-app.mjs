@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { resolveLocalBindings } from "../PP-CoE-CodeApp/scripts/localConnectionBindings.ts";
 import { toPacPublishConfig, validatePublishConfig } from "./prepare-code-app-publish.mjs";
 import { verifyCodeAppExport, verifySolutionDirectory } from "./verify-code-app-export.mjs";
+import { codeApp } from "./code-apps.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,6 +92,7 @@ function verifyStage(config, staged) {
 
 export async function pushCodeApp({
   root = repoRoot,
+  app = "coe",
   dryRun = false,
   yes = false,
   run = runCommand,
@@ -98,7 +100,8 @@ export async function pushCodeApp({
   log = console.log,
   temporaryRoot = tmpdir(),
 } = {}) {
-  const appRoot = path.join(root, "PP-CoE-CodeApp");
+  const selected = codeApp(app, root);
+  const appRoot = selected.appDirectory;
   const configFile = path.join(appRoot, "power.config.json");
   const originalConfig = readFileSync(configFile, "utf8");
   const config = JSON.parse(originalConfig);
@@ -115,13 +118,17 @@ export async function pushCodeApp({
     }
   }
   const bindingFile = path.join(appRoot, "power.bindings.local");
-  if (!existsSync(bindingFile)) {
-    throw new Error("Missing PP-CoE-CodeApp/power.bindings.local. Configure its environmentId and the three audience-specific HTTP bindings once; see solution/README.md.");
+  const hasHttp = Object.values(config.connectionReferences ?? {})
+    .some((ref) => ref.id.toLowerCase().endsWith("/shared_webcontents"));
+  if (hasHttp && !existsSync(bindingFile)) {
+    throw new Error(`Missing ${selected.appRoot}/power.bindings.local. Configure its environmentId and audience-specific HTTP bindings once; see solution/README.md.`);
   }
-  const originalBindings = readFileSync(bindingFile, "utf8");
+  const originalBindings = existsSync(bindingFile) ? readFileSync(bindingFile, "utf8") : null;
   let bindings;
   try {
-    bindings = JSON.parse(originalBindings);
+    bindings = originalBindings === null
+      ? { environmentId: config.environmentId, sharedConnections: {} }
+      : JSON.parse(originalBindings);
   } catch {
     throw new Error("Invalid JSON in power.bindings.local; no build or publication was started.");
   }
@@ -152,7 +159,8 @@ export async function pushCodeApp({
   let published = false;
   let pushAttempted = false;
   const unchanged = () => {
-    if (readFileSync(configFile, "utf8") !== originalConfig || readFileSync(bindingFile, "utf8") !== originalBindings) {
+    if (readFileSync(configFile, "utf8") !== originalConfig
+      || (existsSync(bindingFile) ? readFileSync(bindingFile, "utf8") : null) !== originalBindings) {
       throw new Error("Configuration or private bindings changed during the build; rerun against the current files.");
     }
   };
@@ -169,7 +177,7 @@ export async function pushCodeApp({
     const stage = path.join(working, "stage");
     writeFileSync(input, JSON.stringify(resolved, null, 2), { mode: 0o600 });
     run(process.execPath, [
-      path.join(root, "scripts", "prepare-code-app-publish.mjs"), "--config", input, "--output", stage,
+      path.join(root, "scripts", "prepare-code-app-publish.mjs"), "--app", selected.key, "--config", input, "--output", stage,
     ], root);
     const staged = JSON.parse(readFileSync(path.join(stage, "power.config.json"), "utf8"));
     if (staged.appId !== config.appId || staged.environmentId !== config.environmentId) {
@@ -188,20 +196,20 @@ export async function pushCodeApp({
     chmodSync(backupDirectory, 0o700);
     const backup = path.join(backupDirectory, "before-push-unmanaged.zip");
     run("pac", [
-      "solution", "export", "--environment", config.environmentId, "--name", "PPCoECodeApp",
+      "solution", "export", "--environment", config.environmentId, "--name", selected.solutionName,
       "--path", backup, "--managed", "false",
     ], root);
     if (!existsSync(backup)) throw new Error("Source backup export did not create its ZIP; publication stopped.");
     log(`Private source backup retained: ${backup}`);
     unchanged();
     pushAttempted = true;
-    run("pac", ["code", "push", "--environment", config.environmentId, "--solutionName", "PPCoECodeApp"], stage);
+    run("pac", ["code", "push", "--environment", config.environmentId, "--solutionName", selected.solutionName], stage);
     published = true;
     log("Published. Checking a fresh source solution export before it can be distributed...");
     const zip = path.join(working, "verify-unmanaged.zip");
     const unpacked = path.join(working, "verify-unpacked");
     run("pac", [
-      "solution", "export", "--environment", config.environmentId, "--name", "PPCoECodeApp",
+      "solution", "export", "--environment", config.environmentId, "--name", selected.solutionName,
       "--path", zip, "--managed", "false",
     ], root);
     run("pac", ["solution", "unpack", "--zipFile", zip, "--folder", unpacked, "--packageType", "Unmanaged"], root);
@@ -224,12 +232,12 @@ export async function pushCodeApp({
 
 async function main() {
   const { values } = parseArgs({
-    options: { help: { type: "boolean" }, "dry-run": { type: "boolean" }, yes: { type: "boolean" } },
+    options: { help: { type: "boolean" }, "dry-run": { type: "boolean" }, yes: { type: "boolean" }, app: { type: "string", default: "coe" } },
   });
   if (values.help) {
-    console.log("Usage: npm run push -- [--dry-run] [--yes]\n"
+    console.log("Usage: node scripts/push-code-app.mjs [--app coe|cost-controls] [--dry-run] [--yes]\n"
       + "Build and publish this checkout's existing source app via PAC, then verify a fresh source export.\n"
-      + "Requires Node 22.18+, npm, authenticated PAC and ignored PP-CoE-CodeApp/power.bindings.local.\n"
+      + "Requires Node 22.18+, npm, authenticated PAC and private bindings for apps with HTTP references.\n"
       + "Default: confirm target interactively. --yes: explicitly approve the displayed configured target.\n"
       + "--dry-run: build and verify local staging only; no PAC/tenant commands.\n"
       + "No login, connection creation, destination import or managed release is performed.\n"
@@ -238,6 +246,7 @@ async function main() {
     return;
   }
   await pushCodeApp({
+    app: values.app,
     dryRun: values["dry-run"],
     yes: values.yes,
     confirm: async () => {
