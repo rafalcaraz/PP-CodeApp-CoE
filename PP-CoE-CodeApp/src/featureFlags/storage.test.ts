@@ -12,8 +12,8 @@ import { getStorageKey, readFlag, writeFlag } from "./storage";
 describe("getStorageKey", () => {
   it("prefixes the key with the well-known namespace", () => {
     expect(getStorageKey("zones")).toBe("ppcoe.featureFlag.zones");
-    expect(getStorageKey("copilotStudioAssistant")).toBe(
-      "ppcoe.featureFlag.copilotStudioAssistant",
+    expect(getStorageKey("agentSkills")).toBe(
+      "ppcoe.featureFlag.agentSkills",
     );
   });
 });

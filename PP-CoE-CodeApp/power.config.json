@@ -52,16 +52,6 @@
       "dataSets": {},
       "xrmConnectionReferenceLogicalName": "msftcsa_PPForAdmins"
     },
-    "44644aeb-674d-44eb-b1e1-a6ac69a9e4c9": {
-      "id": "/providers/Microsoft.PowerApps/apis/shared_microsoftcopilotstudio",
-      "displayName": "Microsoft Copilot Studio",
-      "dataSources": [
-        "microsoftcopilotstudio"
-      ],
-      "authenticationType": "oauthDefault",
-      "dataSets": {},
-      "xrmConnectionReferenceLogicalName": "msftcsa_PPCopilotStudio"
-    },
     "20675a14-287e-49e2-a575-1a7dd31c611e": {
       "id": "/providers/Microsoft.PowerApps/apis/shared_powerplatformadminv2",
       "displayName": "Power Platform for Admins V2",

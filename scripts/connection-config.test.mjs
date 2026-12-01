@@ -33,6 +33,26 @@ test("direct Graph calls retain their dedicated logical connection reference", (
   assert.equal(graph.xrmConnectionReferenceLogicalName, "msftcsa_HTTPEntraPreAuthGraph");
 });
 
+test("retired CoE Assistant is absent from app registration and both solution sources", () => {
+  const retired = /microsoftcopilotstudio|PPCopilotStudio|PPCoEAgent/i;
+  assert.doesNotMatch(JSON.stringify(config), retired);
+  const metadata = readFileSync(new URL("../PP-CoE-CodeApp/.power/schemas/appschemas/dataSourcesInfo.json", import.meta.url), "utf8");
+  assert.doesNotMatch(metadata, retired);
+  for (const source of ["src", "managed/src"]) {
+    const root = new URL(`../solution/${source}/`, import.meta.url);
+    const customizations = readFileSync(new URL("Other/Customizations.xml", root), "utf8");
+    const manifest = readFileSync(new URL("Other/Solution.xml", root), "utf8");
+    assert.doesNotMatch(customizations, retired);
+    assert.doesNotMatch(manifest, retired);
+    assert.ok(!readdirSync(root, { recursive: true }).some((name) => retired.test(name)));
+    const apps = new URL("CanvasApps/", root);
+    const app = readdirSync(apps).find((name) => name.endsWith(".meta.xml"));
+    const xml = readFileSync(new URL(app, apps), "utf8");
+    assert.doesNotMatch(xml, /microsoftcopilotstudio|PPCopilotStudio|CopilotChatPanel/i);
+    verifyCodeAppExport(xml, config);
+  }
+});
+
 test("PP API wrapper preserves HTTP status, headers and binary body in its string response", () => {
   const file = workflowFiles.find((name) => name.startsWith("PP-API-Wrapper-Flow-"));
   assert.ok(file);

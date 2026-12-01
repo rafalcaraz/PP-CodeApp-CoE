@@ -38,7 +38,6 @@ These are the files where a regression is most likely to ship undetected and mos
 | `features/agents/AgentDetail.tsx` | 391 | Already has a smoke test through routes; could use a fuller test that exercises the connectors card, sharing block, etc. |
 | `data/dashboards.ts` | 346 | Dashboard CRUD against localStorage. Easy to test (similar to `savedQueries.test.ts`). |
 | `components/SideNav.tsx` | 311 | Renders sections, expanded/collapsed state. Feature-flag gated. View smoke worth having. |
-| `components/CopilotChat/CopilotChatPanel.tsx` | 270 | MCS chat panel. Feature-flagged. Skip if flag is off in CI. |
 | `features/dashboards/DashboardsList.tsx` | 261 | List view; mirror the AgentsList smoke pattern. |
 | `features/dashboards/DashboardDetail.tsx` | 235 | Detail view; mirror AgentDetail pattern. |
 | `components/UserChip.tsx` | 229 | Resolves a GUID via `useUserDisplay`. Test the three states (unknown / resolved / missing). |
@@ -55,7 +54,6 @@ The pure data layers under `data/zones.ts` and `data/standardGroups.ts` **are** 
 | File | Lines | Notes |
 |---|---|---|
 | `hooks/useSelection.ts` | 66 | Pure hook with set state. Easy `renderHook` test. |
-| `hooks/useCopilotChat.ts` | 71 | Feature-flagged chat hook. |
 | `hooks/useUserDisplay.ts` | 59 | useSyncExternalStore wrapper. |
 | `hooks/useZones.ts` | 58 | localStorage listener subscription. |
 | `featureFlags/FeatureFlagsProvider.tsx` | 49 | Provider — test that children consume context correctly. |
