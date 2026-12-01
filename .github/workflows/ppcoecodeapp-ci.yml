@@ -29,6 +29,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  workflow-contracts:
+    name: Deployment workflow contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate deployment workflow expressions and contexts
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/deploy-validation.yml .github/workflows/ppcoecodeapp-ci.yml
+
   quality:
     name: ${{ matrix.app }} - lint, test, build
     runs-on: ubuntu-latest

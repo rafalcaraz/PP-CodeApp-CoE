@@ -64,9 +64,10 @@ jobs:
       VALIDATION_TENANT_ID: ${{ secrets.VALIDATION_TENANT_ID }}
       VALIDATION_TARGET: ${{ secrets.VALIDATION_TARGET }}
       VALIDATION_BACKUP_PUBLIC_KEY: ${{ secrets.VALIDATION_BACKUP_PUBLIC_KEY }}
-      VALIDATION_DIAGNOSTICS: ${{ runner.temp }}\managed-validation-artifacts
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}
     steps:
+      - name: Set the private artifact directory
+        run: '"VALIDATION_DIAGNOSTICS=$env:RUNNER_TEMP\managed-validation-artifacts" | Add-Content $env:GITHUB_ENV'
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.plan.outputs.sha }}
