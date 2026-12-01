@@ -86,6 +86,8 @@ Recovery artifacts contain encrypted packages and metadata snapshots, not a
 Dataverse backup/export of the installed managed solution. The initial run
 requires an existing checksummed managed release matching the installed version;
 later runs require the previous successful workflow's encrypted package.
+Bootstrap recovery verifies GitHub's ZIP digest, its managed solution manifest
+and release tag; no public JSON attachment or release-note metadata is needed.
 Artifacts expire after 30 days: retain them in approved private storage before
 expiry. A missing recovery artifact or unexpected installed version blocks the
 upgrade. Keep the RSA private recovery key offline; only its public key belongs
@@ -516,7 +518,14 @@ Releases remain manual. Select `coe` or `cost-controls` in
 [release.yml](../.github/workflows/release.yml) on main. It validates both apps,
 requires matching genuine managed/unmanaged baselines, rebuilds the selected app,
 verifies the packed ZIP and creates an app-specific version tag. The release
-contains the verified ZIP and commit/checksum provenance. There is no tenant
+uploads only the installable managed ZIP. Optional notes describe user-facing
+changes; build boilerplate is not added. Build receipts stay in the workflow's
+Actions artifacts for 90 days, not in the release downloads or notes.
+After a successful upload/digest check, the workflow keeps the newest three
+published stable releases **per app**. Legacy CoE releases count toward that
+limit by their managed ZIP identity. Drafts, prereleases and unrelated releases
+are left alone; Git tags are retained when older releases/assets are deleted.
+There is no tenant
 authentication in the release build and no dependency on whatever happens to be
 published at dispatch time.
 

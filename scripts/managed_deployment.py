@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 from managed_deployment_core import (
     app_fingerprint, encrypt_backup, next_version, stamped_versions, validate_settings,
 )
+from release_management import managed_asset, verify_managed_zip
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -300,22 +301,30 @@ def recovery_package(repo, key, installed, temporary, artifacts):
             raise ValueError("Previous encrypted package does not match the installed version.")
         shutil.copyfile(package, artifacts / f"{key}.previous-package.encrypted.json")
     else:
-        # Bootstrap only from an existing, checksummed managed release of the installed version.
-        command(["gh", "release", "download", f"{key}-v{installed}", "--repo", repo,
-                 "--pattern", "*.zip", "--pattern", "*.provenance.json", "--dir", recovery],
+        app = registry()[key]
+        tag = f"{key}-v{installed}"
+        release = api(repo, f"releases/tags/{tag}")
+        asset = managed_asset(release, app["solutionName"], installed)
+        command(["gh", "release", "download", tag, "--repo", repo,
+                 "--pattern", asset["name"], "--dir", recovery],
                 label="Initial managed recovery release")
         packages = list(recovery.glob("*.zip"))
         if len(packages) != 1:
             raise ValueError("Expected one managed recovery release package.")
         package = packages[0]
-        provenance = json.loads(Path(str(package) + ".provenance.json").read_text("utf-8"))
-        if (provenance["app"] != key or provenance["version"] != installed
-                or provenance["packageType"] != "Managed"
-                or provenance["sha256"] != hashlib.sha256(package.read_bytes()).hexdigest()):
-            raise ValueError("Initial managed recovery release provenance is invalid.")
+        verify_managed_zip(package.read_bytes(), app["solutionName"], installed, asset["digest"])
+        reference = api(repo, f"git/ref/tags/{tag}")["object"]
+        for _ in range(5):
+            if reference["type"] == "commit":
+                break
+            if reference["type"] != "tag":
+                raise ValueError("Recovery release tag does not reference a commit.")
+            reference = api(repo, f"git/tags/{reference['sha']}")["object"]
+        if reference["type"] != "commit" or not re.fullmatch(r"[a-f0-9]{40}", reference["sha"]):
+            raise ValueError("Recovery release tag cannot be resolved safely.")
         (artifacts / f"{key}.previous-package.encrypted.json").write_bytes(encrypt_backup(
             package.read_bytes(), os.environ["VALIDATION_BACKUP_PUBLIC_KEY"].encode("ascii"),
-            {"schema": 1, "app": key, "packageVersion": installed, "commit": provenance["commit"]},
+            {"schema": 1, "app": key, "packageVersion": installed, "commit": reference["sha"]},
         ))
 
 

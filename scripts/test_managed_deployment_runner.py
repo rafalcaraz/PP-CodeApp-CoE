@@ -1,15 +1,47 @@
 """Regression tests for deployment authorization and destination isolation."""
 
 import copy
+import hashlib
+import os
 import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 import managed_deployment as runner
+from test_release_management import package
 
 
 class GuardTests(unittest.TestCase):
+    def test_initial_recovery_downloads_only_zip_and_resolves_tag_without_public_receipt(self):
+        payload = package()
+        release = {"draft": False, "prerelease": False, "assets": [{
+            "name": "PPCoECodeApp_v1.0.0.1_managed.zip",
+            "digest": "sha256:" + hashlib.sha256(payload).hexdigest(),
+        }]}
+        calls = []
+
+        def download(args, **_kwargs):
+            calls.append(args)
+            destination = Path(args[args.index("--dir") + 1])
+            (destination / release["assets"][0]["name"]).write_bytes(payload)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            artifacts = root / "artifacts"
+            artifacts.mkdir()
+            with patch.object(runner, "last_success", return_value=None), \
+                    patch.object(runner, "registry", return_value={"coe": {"solutionName": "PPCoECodeApp"}}), \
+                    patch.object(runner, "api", side_effect=[
+                        release, {"object": {"type": "commit", "sha": "a" * 40}},
+                    ]), patch.object(runner, "command", side_effect=download), \
+                    patch.object(runner, "encrypt_backup", return_value=b"encrypted") as encrypt, \
+                    patch.dict(os.environ, {"VALIDATION_BACKUP_PUBLIC_KEY": "test-key"}):
+                runner.recovery_package("owner/repo", "coe", "1.0.0.1", root, artifacts)
+            self.assertEqual((artifacts / "coe.previous-package.encrypted.json").read_bytes(), b"encrypted")
+            self.assertEqual(encrypt.call_args.args[2]["commit"], "a" * 40)
+            self.assertNotIn("*.provenance.json", calls[0])
+
     def test_exact_revision_and_push_ci_are_required(self):
         run = {"head_sha": "a" * 40, "head_branch": "dev", "event": "push",
                "conclusion": "success", "head_repository": {"full_name": "owner/repo"}}

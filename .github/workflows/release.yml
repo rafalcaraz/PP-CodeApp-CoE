@@ -9,6 +9,10 @@ on:
         default: coe
         type: choice
         options: [coe, cost-controls]
+      notes:
+        description: Optional plain-language release changes
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -37,6 +41,9 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Check real managed and unmanaged source baselines
         id: app
         shell: pwsh
@@ -58,19 +65,33 @@ jobs:
           $env:PATH = "$(Split-Path $env:POWERPLATFORMTOOLS_PACPATH);$env:PATH"
           node scripts\pack-solution.mjs --app "$env:RELEASE_APP" --managed --output "$env:RUNNER_TEMP\release"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Publish commit-bound app release
+      - name: Publish app release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           SOLUTION_VERSION: ${{ steps.app.outputs.version }}
           SOLUTION_NAME: ${{ steps.app.outputs.solution }}
+          RELEASE_NOTES: ${{ inputs.notes }}
         run: |
           $tag = "${env:RELEASE_APP}-v${env:SOLUTION_VERSION}"
-          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\release" -File | Where-Object { $_.Name -match '\.zip(\.provenance\.json)?$' } | ForEach-Object FullName)
-          if ($files.Count -ne 2) { throw 'Expected exactly one verified ZIP and one provenance sidecar.' }
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\release" -File | Where-Object { $_.Name -match '\.zip$' } | ForEach-Object FullName)
+          if ($files.Count -ne 1 -or -not (Test-Path -LiteralPath "$($files[0]).provenance.json")) { throw 'Expected one verified ZIP and its internal build receipt.' }
           # Creating the ref fails if this version already exists; never replace it.
           gh api "repos/$env:GITHUB_REPOSITORY/git/refs" --method POST -f "ref=refs/tags/$tag" -f "sha=$env:GITHUB_SHA"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $notes = "Built from commit $env:GITHUB_SHA using reviewed managed solution source. The packed ZIP registration was verified. The provenance sidecar records the commit and SHA-256. Destination import, bindings, consent and relevant calls still require validation. CostControls Graph beta APIs are not supported for production."
-          gh release create "$tag" @files --verify-tag --title "$env:SOLUTION_NAME v$env:SOLUTION_VERSION" --notes "$notes"
+          $notes = [string]$env:RELEASE_NOTES
+          if ($env:RELEASE_APP -eq 'cost-controls') { $notes = "$notes`n`nPreview: Microsoft Graph beta APIs; not supported for production.".Trim() }
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.txt'
+          Set-Content -LiteralPath $notesFile -Value $notes -NoNewline -Encoding utf8
+          gh release create "$tag" @files --verify-tag --title "$env:SOLUTION_NAME v$env:SOLUTION_VERSION" --notes-file "$notesFile"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts\release_management.py --app "$env:RELEASE_APP" --tag "$tag" --zip "$($files[0])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain internal build receipt
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-build-receipt-${{ inputs.app }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}\release\*.provenance.json
+          if-no-files-found: ignore
+          retention-days: 90
