@@ -24,6 +24,16 @@ Dataverse, admin connectors, flows or admin-access gate.
 > Compiled Code App bundles are ignored. Packaging builds fresh assets and
 > rewrites package URIs in a private staging copy, never in tracked metadata.
 
+**CoE Assistant retirement (source changes only):** The deleted
+`msftcsa_PPCoEAgent` and its topics/knowledge components have been removed
+from both CoE solution source trees, together with the app's dedicated
+`msftcsa_PPCopilotStudio` connection reference. CoE now registers five
+non-MAC connector bindings rather than six. The flow mappings, Dataverse
+agent-inventory dependencies, and standalone CostControls solution remain
+unchanged. These edits are not a fresh cloud export or a deployed upgrade.
+Follow the guarded publish/export/deployment process before shipping this
+change to an environment.
+
 The separate CostControls solution stages its connector with
 `msftcsa_MACCostControlsConnRef`. Its OAuth settings reference
 `msftcsa_MACCostControlsClientId` and `msftcsa_MACCostControlsClientSecret`;

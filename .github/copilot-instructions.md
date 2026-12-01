@@ -36,7 +36,6 @@ PP-CoE-CodeApp/src/
 │  ├─ deep-inventory/             # property catalog (curated + observed), source registry, runner
 │  ├─ ui/                         # ResourceListPage, detail/*, Status, RawJsonAccordion, EnvironmentPicker
 │  ├─ portal-actions/             # action registry + bar
-│  ├─ copilot-chat/               # global floating MCS assistant
 │  └─ user-lookup/                # UserChip + UserLookupProvider + useUserDisplay + userEnrichment
 ├─ featureFlags/                  # cross-cutting flags (FeatureFlagsProvider, useFeatureFlag)
 └─ generated/                     # auto-generated connector clients — DO NOT HAND-EDIT
@@ -86,7 +85,6 @@ and the diff is obvious in code review.
 | Admin-connector enrichment (per-record `Get_*` calls) | `PP-CoE-CodeApp/docs/admin-connector-inventory.md` + `admin-payload-samples.md` |
 | **Power Platform credit reports, retained captures, consumption reuse or reporting flows** | `PP-CoE-CodeApp/docs/credit-report-framework.md` (flow contracts, public APIs, tenant scopes, daily reconciliation, exports and persistence seams) |
 | **Tenant scans** (deep-inventory fanout across envs — `embeddedApp.type`, `usesPremiumApi`, etc.) | `PP-CoE-CodeApp/src/shared/deep-inventory/index.ts` is the public barrel; curated properties live in `catalog/curated.<source>.ts`. The runner streams events; the UI is `features/deep-inventory/DeepScanView.tsx`. Adding a queryable property = appending one entry to the curated registry (one-line change). |
-| The Copilot Studio assistant chat | `PP-CoE-CodeApp/docs/copilot-studio-integration.md` |
 | Anything under `src/generated/` | `PP-CoE-CodeApp/docs/connector-generator-fixup.md` (the generator is auto-healed by `postinstall` — don't hand-edit) |
 | Dashboards / KPI / chart tiles | `PP-CoE-CodeApp/src/features/dashboards/_components/TileView.tsx` is the entry point; chart tiles must stay `source: "builder"`, raw clauses only work with KPI/Table viz |
 | **E2E tests / Playwright / browser automation** | `PP-CoE-CodeApp/tests/e2e/README.md` (auth flow, iframe gotchas, deployed-URL recommendation) |

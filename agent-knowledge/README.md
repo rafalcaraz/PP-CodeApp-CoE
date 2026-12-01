@@ -1,4 +1,9 @@
-# agent-knowledge
+# agent-knowledge (archived)
+
+The embedded CoE Assistant has been retired after its agent was deleted.
+This grounding pack is retained for reference only; the app no longer uses
+it or registers the Copilot Studio chat connector. The instructions below
+describe the former integration, not current app setup.
 
 > **What this folder is.** The knowledge pack that grounds the
 > Microsoft Copilot Studio agent (`msftcsa_PPCoEAgent`) embedded in
