@@ -24,6 +24,16 @@ Dataverse, admin connectors, flows or admin-access gate.
 > Compiled Code App bundles are ignored. Packaging builds fresh assets and
 > rewrites package URIs in a private staging copy, never in tracked metadata.
 
+**CoE Assistant retirement (source changes only):** The deleted
+`msftcsa_PPCoEAgent` and its topics/knowledge components have been removed
+from both CoE solution source trees, together with the app's dedicated
+`msftcsa_PPCopilotStudio` connection reference. CoE now registers five
+non-MAC connector bindings rather than six. The flow mappings, Dataverse
+agent-inventory dependencies, and standalone CostControls solution remain
+unchanged. These edits are not a fresh cloud export or a deployed upgrade.
+Follow the guarded publish/export/deployment process before shipping this
+change to an environment.
+
 The separate CostControls solution stages its connector with
 `msftcsa_MACCostControlsConnRef`. Its OAuth settings reference
 `msftcsa_MACCostControlsClientId` and `msftcsa_MACCostControlsClientSecret`;
@@ -33,6 +43,58 @@ the connector connection there. Never commit exported defaults containing
 credentials, signed connector download URLs, or resolved connection IDs.
 The tracked Code App metadata preserves logical connection references without
 source-environment connection IDs; resolve bindings in the destination.
+
+### Automatic managed validation
+
+`deploy-validation.yml` upgrades affected solutions after successful **push CI
+on the exact current `dev` commit**. It does not publish an authoring app,
+promote `main`, or create a release. The separate authoring deployment gate
+remains independent. Set repository variable `PP_VALIDATION_DEPLOY_ENABLED=true`
+only after a successful manual trial on `dev`.
+
+Configure the GitHub environment `validation` to accept only `dev`, with a
+dedicated environment-scoped Dataverse deployment application. Its Entra
+federated credential must trust GitHub's OIDC issuer, audience
+`api://AzureADTokenExchange`, and subject
+`repo:<owner>/<repository>:environment:validation`. No client password is needed.
+Store `VALIDATION_CLIENT_ID`, `VALIDATION_TENANT_ID`, `VALIDATION_TARGET`, and
+`VALIDATION_BACKUP_PUBLIC_KEY` as environment secrets. Keep actual target
+identities and connection bindings out of public configuration and logs.
+
+`VALIDATION_TARGET` is private JSON containing `url`, `tenantId`,
+`organizationId`, `environmentId`, and an `apps` object keyed by
+[`code-apps.json`](../code-apps.json). Each app supplies its existing destination
+`appId` and PAC import `settings` with exact existing `ConnectionReferences`
+(`LogicalName`, `ConnectionId`, `ConnectorId`) and empty `EnvironmentVariables`.
+Standard connector identities must match source. A custom connector may retain
+its approved destination-specific generated API suffix; its logical identity
+must remain unchanged. OAuth current values are never read or supplied.
+
+The runner builds fresh managed ZIPs, verifies package contracts, snapshots
+both installed applications, rejects concurrent destination changes, and imports
+with stage-and-upgrade. Post-import checks cover app identities, installed
+version, logical references, HTTP dependencies, flow invokers/activation,
+unchanged destination bindings, OAuth record identities and the unrelated app.
+GitHub Deployments records (`validation-<app>`) retain successful input
+fingerprints independently, so partial failures do not redeploy an unchanged
+successful app. Documentation/test-only changes are excluded from fingerprints.
+Validation versions are greater than the installed version, stamped only in
+temporary packaging inputs; no source-version commit or release tag is created.
+Choose a higher reviewed source version before a later public release.
+
+Recovery artifacts contain encrypted packages and metadata snapshots, not a
+Dataverse backup/export of the installed managed solution. The initial run
+requires an existing checksummed managed release matching the installed version;
+later runs require the previous successful workflow's encrypted package.
+Bootstrap recovery verifies GitHub's ZIP digest, its managed solution manifest
+and release tag; no public JSON attachment or release-note metadata is needed.
+Artifacts expire after 30 days: retain them in approved private storage before
+expiry. A missing recovery artifact or unexpected installed version blocks the
+upgrade. Keep the RSA private recovery key offline; only its public key belongs
+in GitHub. Recovery requires an explicitly authorized roll-forward rebuild of
+the prior source with a higher solution version, not an automatic downgrade.
+Structural checks do not prove player consent or delegated connector access;
+verify those in the destination app after the first deployment.
 
 Before publishing, run `node --test scripts/connection-config.test.mjs` from
 the repository root. This checks that each exported flow's invoker connections
@@ -456,7 +518,14 @@ Releases remain manual. Select `coe` or `cost-controls` in
 [release.yml](../.github/workflows/release.yml) on main. It validates both apps,
 requires matching genuine managed/unmanaged baselines, rebuilds the selected app,
 verifies the packed ZIP and creates an app-specific version tag. The release
-contains the verified ZIP and commit/checksum provenance. There is no tenant
+uploads only the installable managed ZIP. Optional notes describe user-facing
+changes; build boilerplate is not added. Build receipts stay in the workflow's
+Actions artifacts for 90 days, not in the release downloads or notes.
+After a successful upload/digest check, the workflow keeps the newest three
+published stable releases **per app**. Legacy CoE releases count toward that
+limit by their managed ZIP identity. Drafts, prereleases and unrelated releases
+are left alone; Git tags are retained when older releases/assets are deleted.
+There is no tenant
 authentication in the release build and no dependency on whatever happens to be
 published at dispatch time.
 
