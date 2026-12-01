@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import {
   FluentProvider,
   webLightTheme,
@@ -12,7 +12,7 @@ import { UserLookupProvider } from "./components/UserLookupProvider";
 import { AdminAccessGate } from "./components/AdminAccessGate";
 import { LoadingPane } from "./components/Status";
 import { HomeRedirect } from "./app/HomeRedirect";
-import { FeatureFlagsProvider, useFeatureFlag } from "./featureFlags";
+import { FeatureFlagsProvider } from "./featureFlags";
 import { loadCatalog } from "./shared/connector-catalog";
 
 // ---------------------------------------------------------------------------
@@ -43,10 +43,6 @@ import { settingsRoutes } from "./features/settings";
 import { connectorPlaygroundRoutes } from "./features/connector-playground";
 import { powerPlatformApiRoutes } from "./features/power-platform-api";
 import { costControlsRoutes } from "./features/cost-controls";
-
-const CopilotChatLauncher = lazy(() =>
-  import("./components/CopilotChat").then((m) => ({ default: m.CopilotChatLauncher }))
-);
 
 const useStyles = makeStyles({
   app: {
@@ -112,25 +108,7 @@ function AppShell() {
           </Suspense>
         </main>
       </div>
-      {/* Global floating Copilot Studio chat launcher. Lives outside the
-          routed <main> so it persists across every route. The launcher
-          itself is lazy-loaded so the panel + service wrapper stay out of
-          the initial bundle until the user opens it.
-          Gated by the `copilotStudioAssistant` feature flag — when it's
-          off (the default), nothing renders, the lazy chunk never loads,
-          and the connector is never contacted. */}
-      <CopilotAssistantSlot />
     </div>
-  );
-}
-
-function CopilotAssistantSlot() {
-  const enabled = useFeatureFlag("copilotStudioAssistant");
-  if (!enabled) return null;
-  return (
-    <Suspense fallback={null}>
-      <CopilotChatLauncher />
-    </Suspense>
   );
 }
 

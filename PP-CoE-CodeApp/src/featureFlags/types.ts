@@ -7,7 +7,7 @@
 // reference a flag that doesn't exist.
 // ---------------------------------------------------------------------------
 
-export type FeatureFlagKey = "copilotStudioAssistant" | "zones" | "agentSkills";
+export type FeatureFlagKey = "zones" | "agentSkills";
 
 export interface FeatureFlagDefinition {
   key: FeatureFlagKey;
@@ -17,15 +17,6 @@ export interface FeatureFlagDefinition {
 }
 
 export const FEATURE_FLAGS: readonly FeatureFlagDefinition[] = [
-  {
-    key: "copilotStudioAssistant",
-    label: "CoE Assistant (Copilot Studio)",
-    description:
-      "Show the floating CoE Assistant chat panel that talks to a " +
-      "Microsoft Copilot Studio agent. Leave this off if your " +
-      "organization does not permit AI / Copilot Studio.",
-    defaultValue: false,
-  },
   {
     key: "zones",
     label: "Zones (drag-and-drop env group organization)",

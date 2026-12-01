@@ -116,13 +116,6 @@ the parent hierarchy Microsoft doesn't ship. Arrange Managed environment groups
 and your own custom "standard" groups on a Kanban board, link DLP policies, and
 roll up reporting per zone.
 
-### 🤖 CoE Assistant *(experimental, behind a feature flag, off by default)*
-
-An optional floating chat panel wired to a Microsoft Copilot Studio agent, for
-AI-assisted help navigating inventory and governance workflows. Ships **dark** —
-when the flag is off, nothing renders and the connector is never contacted, so
-it's safe for orgs with Copilot policy restrictions.
-
 ---
 
 ## How it works
@@ -330,8 +323,6 @@ behind the app. Read the relevant one before changing the matching area:
   models for env groups).
 - **[Governance rules catalog](PP-CoE-CodeApp/docs/governance-rules-catalog.md)** —
   the full schema reference for every known environment-group rule.
-- **[Copilot Studio integration](PP-CoE-CodeApp/docs/copilot-studio-integration.md)** —
-  how the optional CoE Assistant chat is wired and feature-flag-gated.
 - **[Connector generator fixup](PP-CoE-CodeApp/docs/connector-generator-fixup.md)** —
   why `src/generated/` is auto-healed on `npm install` and must not be
   hand-edited.
@@ -347,8 +338,8 @@ data — and it's grown into a genuinely useful one. It reads tenant inventory i
 real time and offers targeted write actions (e.g., DLP policy duplication); it is
 not a replacement for the full Microsoft CoE Starter Kit's historical analytics
 and automation. Treat it as a fast, modern admin surface that complements your
-existing governance tooling. Features marked *experimental* (Zones, CoE
-Assistant) ship behind feature flags and default off.
+existing governance tooling. Zones is experimental, ships behind a feature
+flag, and defaults off.
 
 ---
 

@@ -18,20 +18,23 @@
 > [Maintenance](#maintenance) section at the bottom and reconcile the
 > tables against current code. Update the snapshot date at the top.
 
+> **Retirement update (2026-12-01):** The CoE Assistant and its dedicated
+> Microsoft Copilot Studio connector have been removed. The other connector
+> counts below retain the original audit snapshot.
+
 ## TL;DR — coverage matrix
 
 | Connector | Connection ref kind | Status in code | Actions available | Actions we call | Utilization |
 |---|---|---|---|---|---|
 | **Power Platform for Admins V2** (`shared_powerplatformadminv2`) | OAuth (`oauth2-auth`) | ✅ In active use | 159 | 12 | 7.5 % |
 | **Power Platform for Admins** (legacy, `shared_powerplatformforadmins`) | Default | ✅ In active use (DLP only) | 33 | 3 | 9.1 % |
-| **Microsoft Copilot Studio** (`shared_microsoftcopilotstudio`) | OAuth (`oauthDefault`) | ✅ In active use | 22 | 1 | 4.5 % |
+| **Microsoft Copilot Studio** (`shared_microsoftcopilotstudio`) | Removed | Retired with the CoE Assistant | n/a | 0 | n/a |
 | **HTTP with Microsoft Entra ID (preauthorized)** (`shared_webcontents`) | EntraAuth (shared connection) | ✅ In active use (Graph proxy) | 2 | 1 | 50 % |
 | **Dataverse virtual table** — `aadusers` (`microsoftentraids`) | Dataverse | ✅ In active use | 6 CRUD | 1 (`get`) | n/a |
 
-**No connectors are currently candidates for removal.** Every
-connection reference in `power.config.json` is reached by at least
-one production code path. See [Removal-candidate analysis](#removal-candidate-analysis)
-for the per-connector reasoning.
+The assistant's dedicated connector has been removed from app registration
+and solution sources. See [Removal-candidate analysis](#removal-candidate-analysis)
+for the original per-connector reasoning and the retirement update.
 
 ---
 
@@ -109,34 +112,16 @@ equivalent DLP operations, this connector can be retired and the
 
 ---
 
-## 3. Microsoft Copilot Studio — `shared_microsoftcopilotstudio`
+## 3. Microsoft Copilot Studio — retired
 
-- **Connection reference:** `shared_microsoftcopilotstudio` (OAuth, `oauthDefault`)
-- **Generated service:** `src/generated/services/MicrosoftCopilotStudioService.ts` (21 KB, **22 methods**)
+The only consumer was the floating CoE Assistant, backed by the now-deleted
+`msftcsa_PPCoEAgent`. The chat UI, service wrapper, generated client/schema,
+app data source, and dedicated solution connection reference have been
+removed. There are no remaining calls through this connector.
 
-### Actions we call
-
-| Action | Call site | Purpose |
-|---|---|---|
-| `ExecuteCopilotAsyncV2` | `src/services/copilotStudio.ts:143` (`sendMessage`) | Single-turn chat against the floating MCS assistant (the `CopilotChat` panel mounted globally). Configured agent: `msftcsa_PPCoEAgent`. Multi-turn state preserved by threading `conversationId` between calls. |
-
-The connector schema is positional (`Copilot`, `body`,
-`x_ms_conversation_id?`, `environmentId?`), not the object-shaped
-signature the public learn doc shows. The wrapper in
-`services/copilotStudio.ts` hides that and also normalizes the three
-documented `conversationId` casings (`conversationId` /
-`ConversationId` / `conversationID`).
-
-### Actions available but never called (21)
-
-All Dataverse-Copilot variants, all `FirstPartyCopilot` variants,
-`ListCopilots`, evaluation harness ops (`AgentMakerEvaluation*`),
-trigger / callback invocation, and connection-binding. None wired.
-
-The relevant background on the Copilot Studio integration (setup,
-agent naming, troubleshooting) lives in
-`docs/copilot-studio-integration.md` — this audit just records the
-single live call site.
+The Agents inventory and other agent administration/reporting features
+continue through their existing admin and Dataverse integrations.
+See `docs/copilot-studio-integration.md` for the retirement scope.
 
 ---
 
@@ -294,7 +279,7 @@ for the full taxonomy.
 |---|---|---|
 | Power Platform for Admins V2 | ✅ Keep | Core; backs every inventory page. Removal not even hypothetical. |
 | Power Platform for Admins (legacy) | ✅ Keep, for now | Only used for DLP (`PolicyV2`). Retire-able only when V2 publishes equivalent DLP operations. Worth re-checking on each connector schema refresh. |
-| Microsoft Copilot Studio | ✅ Keep | Sole consumer is the floating assistant — but it's a real, shipping feature. Would only retire if the assistant feature is removed. |
+| Microsoft Copilot Studio | Removed | The floating assistant was its sole consumer and has been retired. |
 | HTTP with Microsoft Entra ID (preauthorized) | ✅ Keep | Sole consumer is `spnEnrichment.ts` (SP resolution via Graph) — but that fills a gap nothing else can fill (Graph is the only source-of-truth for service principals). |
 | Dataverse `aadusers` (`microsoftentraids`) | ✅ Keep | Sole consumer is `userEnrichment.ts:resolveUser` — owner / creator / maker resolution underpins half the detail pages. |
 
@@ -352,6 +337,6 @@ Get-ChildItem PP-CoE-CodeApp/src/generated/services/*.ts | ForEach-Object {
 
 - `docs/admin-connector-inventory.md` — forward-looking parking lot of supplemental admin ops we *could* wire.
 - `docs/inventory-schema-samples.md` — how `QueryResources` is shaped and owner-GUID resolution flow.
-- `docs/copilot-studio-integration.md` — full Copilot Studio setup walkthrough (this audit only records the live call site).
+- `docs/copilot-studio-integration.md` — CoE Assistant retirement scope and deployment boundary.
 - `docs/connector-generator-fixup.md` — why the generated services are auto-healed on `npm install` and what NOT to hand-edit.
 - `src/data/spnEnrichment.ts` — single source of truth for every Graph request shape in §4.
