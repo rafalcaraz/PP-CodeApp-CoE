@@ -35,12 +35,16 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { fixGeneratedModels } from "./fixup-generated-models.mjs";
+import { fixGeneratedAppMetadata } from "./fixup-generated-app-metadata.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const appName = process.argv[2] ?? "PP-CoE-CodeApp";
+if (!["PP-CoE-CodeApp", "CostControls-CodeApp"].includes(appName)) {
+  throw new Error(`Unknown Code App: ${appName}`);
+}
+const APP_ROOT = resolve(__dirname, "..", appName);
 const SERVICES_DIR = resolve(
-  __dirname,
-  "..",
-  "PP-CoE-CodeApp",
+  APP_ROOT,
   "src",
   "generated",
   "services"
@@ -150,4 +154,5 @@ if (totalChanged === 0) {
   console.log("[fixup] All generated connector files already clean. No changes.");
 }
 
-fixGeneratedModels();
+fixGeneratedModels(new URL(`../${appName}/src/generated/models/`, import.meta.url));
+fixGeneratedAppMetadata(APP_ROOT);

@@ -8,18 +8,25 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { pushCodeApp, resolvePacLauncher, runCommand, windowsCommand } from "./push-code-app.mjs";
 
-function fixture() {
+function fixture(appKey = "coe") {
   const root = mkdtempSync(path.join(tmpdir(), "ppcoe push fixture "));
-  const app = path.join(root, "PP-CoE-CodeApp");
+  const app = path.join(root, appKey === "coe" ? "PP-CoE-CodeApp" : "CostControls-CodeApp");
   const temporaryRoot = mkdtempSync(path.join(tmpdir(), "ppcoe private staging "));
   mkdirSync(path.join(app, ".power"), { recursive: true });
   mkdirSync(path.join(app, "dist"));
   writeFileSync(path.join(app, "dist", "stale.js"), "must not be published");
   mkdirSync(path.join(root, "scripts"));
-  for (const name of ["prepare-code-app-publish.mjs", "verify-code-app-export.mjs"]) {
+  for (const name of ["prepare-code-app-publish.mjs", "verify-code-app-export.mjs", "code-apps.mjs"]) {
     cpSync(new URL(name, import.meta.url), path.join(root, "scripts", name));
   }
+  cpSync(new URL("../code-apps.json", import.meta.url), path.join(root, "code-apps.json"));
   const config = JSON.parse(readFileSync(new URL("../PP-CoE-CodeApp/power.config.json", import.meta.url), "utf8"));
+  if (appKey === "cost-controls") {
+    config.connectionReferences = {
+      cost: { id: "/apis/shared_testcost", dataSources: ["cost"], xrmConnectionReferenceLogicalName: "msftcsa_MACCostControlsConnRef" },
+    };
+    config.databaseReferences = {};
+  }
   config.appId = "00000000-0000-0000-0000-000000000001";
   config.environmentId = "00000000-0000-0000-0000-000000000002";
   config.appDisplayName = "Fixture app";
@@ -32,7 +39,7 @@ function fixture() {
   const configFile = path.join(app, "power.config.json");
   const bindingFile = path.join(app, "power.bindings.local");
   writeFileSync(configFile, JSON.stringify(config));
-  writeFileSync(bindingFile, JSON.stringify(bindings));
+  if (appKey === "coe") writeFileSync(bindingFile, JSON.stringify(bindings));
   const calls = [];
   const messages = [];
   let staged;
@@ -73,15 +80,22 @@ function fixture() {
       assert.equal(staged.appId, config.appId);
       assert.equal(staged.environmentId, config.environmentId);
       assert.deepEqual(Object.keys(staged.connectionReferences).sort(), Object.keys(config.connectionReferences).sort());
-      assert.equal(Object.values(staged.connectionReferences).filter((ref) => ref.xrmConnectionReferenceLogicalName).length, 7);
+      assert.equal(Object.values(staged.connectionReferences).filter((ref) => ref.xrmConnectionReferenceLogicalName).length,
+        Object.values(config.connectionReferences).filter((ref) => ref.xrmConnectionReferenceLogicalName).length);
       assert.equal(readFileSync(path.join(cwd, "dist", "index.html"), "utf8"), "fresh build");
       assert.ok(!existsSync(path.join(cwd, "dist", "stale.js")));
       assert.ok(!JSON.stringify(staged).includes("<connection-id>"));
     } else if (operation === "pac solution export") {
       writeFileSync(args[args.indexOf("--path") + 1], "fixture zip");
     } else if (operation === "pac solution unpack") {
-      const out = path.join(args[args.indexOf("--folder") + 1], "CanvasApps");
+      const directory = args[args.indexOf("--folder") + 1];
+      const out = path.join(directory, "CanvasApps");
       mkdirSync(out, { recursive: true });
+      if (appKey === "cost-controls") {
+        mkdirSync(path.join(directory, "Connectors"));
+        cpSync(new URL("../connectors/CostControlsCustomConnector/apiDefinition.swagger.json", import.meta.url),
+          path.join(directory, "Connectors", "cost_openapidefinition.json"));
+      }
       const cds = {
         cdsdependencies: Object.values(config.connectionReferences).filter((ref) => ref.xrmConnectionReferenceLogicalName)
           .map((ref) => ({ logicalname: ref.xrmConnectionReferenceLogicalName, componenttype: 10156 })),
@@ -91,7 +105,7 @@ function fixture() {
         `<ConnectionReferences>${JSON.stringify(staged.connectionReferences)}</ConnectionReferences><CdsDependencies>${JSON.stringify(cds)}</CdsDependencies>`);
     }
   };
-  f.options = { root, temporaryRoot, yes: true, run, log: (message) => messages.push(message) };
+  f.options = { root, app: appKey, temporaryRoot, yes: true, run, log: (message) => messages.push(message) };
   return f;
 }
 
@@ -123,6 +137,17 @@ test("dry run builds and validates adapter output without ANY tenant command", a
     await pushCodeApp({ ...f.options, yes: false, dryRun: true });
     assert.deepEqual(f.calls.map((call) => call.operation), ["npm run build", "adapter"]);
     assert.deepEqual(readdirSync(f.temporaryRoot), []);
+  } finally { f.cleanup(); }
+});
+
+test("CostControls publishes only its own solution without requiring CoE HTTP bindings", async () => {
+  const f = fixture("cost-controls");
+  try {
+    await pushCodeApp(f.options);
+    assert.ok(!existsSync(f.bindingFile));
+    const calls = f.calls.filter((call) => call.operation === "pac solution export" || call.operation === "pac code push");
+    assert.ok(calls.every((call) => call.args.includes("CostControlsCodeApp")));
+    assert.ok(f.calls.some((call) => call.operation === "npm run build" && call.cwd === f.app));
   } finally { f.cleanup(); }
 });
 
@@ -162,7 +187,7 @@ for (const failure of ["missing file", "invalid JSON", "missing binding", "wrong
       }
       if (failure === "no app") writeFileSync(f.configFile, JSON.stringify({ ...f.config, appId: "" }));
       if (failure === "lost logical reference") {
-        const custom = Object.values(f.config.connectionReferences).find((ref) => ref.xrmConnectionReferenceLogicalName === "msftcsa_MACCostControlsConnRef");
+        const custom = Object.values(f.config.connectionReferences).find((ref) => ref.xrmConnectionReferenceLogicalName);
         delete custom.xrmConnectionReferenceLogicalName;
         writeFileSync(f.configFile, JSON.stringify(f.config));
       }

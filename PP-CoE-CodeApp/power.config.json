@@ -124,15 +124,6 @@
       "sharedConnectionId": "/providers/Microsoft.PowerApps/apis/shared_webcontents/connections/<connection-id>",
       "xrmConnectionReferenceLogicalName": "msftcsa_HTTPWithEntraPPAPI"
     },
-    "84314172-45ee-4af9-a76e-cded5bca1bf2": {
-      "id": "/providers/Microsoft.PowerApps/apis/shared_msftcsa-5fcostcontrosl-2dcustomconn-5f55e4fbc80e016c41",
-      "displayName": "CostControsl-CustomConn",
-      "dataSources": [
-        "msftcsa_5fcostcontrosl_2dcustomconn_5f55e4fbc80e016c41"
-      ],
-      "dataSets": {},
-      "xrmConnectionReferenceLogicalName": "msftcsa_MACCostControlsConnRef"
-    },
     "7b0a4eb2-ed9c-4776-a884-02999e69914c": {
       "id": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
       "displayName": "Logic flows",

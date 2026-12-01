@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "appId": "a04a9487-0630-4d9d-b82d-725208bd3baa",
+  "appDisplayName": "Cost Controls",
+  "region": "prod",
+  "environmentId": "92ac575f-d43d-e38d-80a0-d70cec823715",
+  "description": "Microsoft 365 Cost Controls reporting and management",
+  "buildPath": "./dist",
+  "buildEntryPoint": "index.html",
+  "localAppUrl": "http://localhost:3001",
+  "logoPath": "Default",
+  "connectionReferences": {
+    "84314172-45ee-4af9-a76e-cded5bca1bf2": {
+      "id": "/providers/Microsoft.PowerApps/apis/shared_msftcsa-5fcostcontrosl-2dcustomconn-5f55e4fbc80e016c41",
+      "displayName": "CostControsl-CustomConn",
+      "dataSources": [
+        "msftcsa_5fcostcontrosl_2dcustomconn_5f55e4fbc80e016c41"
+      ],
+      "dataSets": {},
+      "xrmConnectionReferenceLogicalName": "msftcsa_MACCostControlsConnRef"
+    }
+  },
+  "databaseReferences": {}
+}

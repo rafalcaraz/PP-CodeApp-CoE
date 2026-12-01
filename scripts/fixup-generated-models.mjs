@@ -16,8 +16,7 @@ export function fixOdataTypeAliases(source) {
   return result;
 }
 
-export function fixGeneratedModels() {
-  const folder = new URL("../PP-CoE-CodeApp/src/generated/models/", import.meta.url);
+export function fixGeneratedModels(folder = new URL("../PP-CoE-CodeApp/src/generated/models/", import.meta.url)) {
   for (const file of readdirSync(folder).filter((name) => name.endsWith(".ts"))) {
     const path = new URL(file, folder);
     const original = readFileSync(path, "utf8");

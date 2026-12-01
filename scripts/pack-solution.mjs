@@ -1,246 +1,112 @@
 #!/usr/bin/env node
-// Build the PP CoE Code App and pack it into a solution zip.
-//
-// Steps (for each app in APPS):
-//   1. npm --prefix <folder> run build        -> produces <folder>/dist/
-//   2. clear + copy dist/*                    -> solution/src/CanvasApps/<app>_CodeAppPackages/
-//   3. regenerate <CodeAppPackageUris>        -> solution/src/CanvasApps/<app>.meta.xml
-// Then:
-//   4. pac solution pack                      -> solution/out/<SOLUTION>.zip
-//
-// Output zip is self-contained: a contributor can clone, run this, import the
-// zip, wire the connection reference, and have the app working — no
-// `npm install` or `power-apps push` required on their end.
-//
-// `appName` is auto-discovered from solution/src/CanvasApps/*.meta.xml the first
-// time this runs, so you don't have to hand-edit this file after the initial
-// `node scripts/pull-solution.mjs`. If you add a second Code App to the solution,
-// switch APPS to an explicit array.
-
-import { execSync } from "node:child_process";
-import { readFileSync, writeFileSync, rmSync, mkdirSync, mkdtempSync, cpSync, readdirSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifySolutionDirectory } from "./verify-code-app-export.mjs";
+import { parseArgs } from "node:util";
+import { codeApp, readAppConfig, requireProvisioned, solutionSource } from "./code-apps.mjs";
+import { runCommand } from "./push-code-app.mjs";
+import { verifyBuiltBundle, verifySolutionDirectory } from "./verify-code-app-export.mjs";
+import { sanitizeSolution } from "./solution-snapshot.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, "..");
-
-const SOLUTION_NAME = "PPCoECodeApp";
-
-// Each app folder in the repo paired with the Dataverse-generated Code App
-// unique name (e.g. `publisherprefix_appname_xxxxx`). `appName: null` means
-// auto-discover from the single .meta.xml under solution/src/CanvasApps/.
-const APPS = [
-  { folder: "PP-CoE-CodeApp", appName: null },
-];
-
-const solutionSrc = path.join(repoRoot, "solution", "src");
-const solutionOut = path.join(repoRoot, "solution", "out");
-
-// CLI: --managed (default: unmanaged)
-const args = process.argv.slice(2);
-const packageType = args.includes("--managed") ? "Managed" : "Unmanaged";
-
-// Timestamp suffix: _MMDDYY_HHMM (local time)
-const now = new Date();
-const pad = (n) => String(n).padStart(2, "0");
-const stamp = `${pad(now.getMonth() + 1)}${pad(now.getDate())}${String(now.getFullYear()).slice(-2)}_${pad(now.getHours())}${pad(now.getMinutes())}`;
-const zipName = `${SOLUTION_NAME}_${packageType.toLowerCase()}_${stamp}.zip`;
-const zipPath = path.join(solutionOut, zipName);
-
-const MIME_BY_EXT = {
-  ".html": "text/html",
-  ".js": "application/javascript",
-  ".css": "text/css",
-  ".svg": "image/svg+xml",
-  ".json": "application/json",
-  ".map": "application/json",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".ico": "image/x-icon",
-  ".txt": "text/plain",
+const mimeTypes = {
+  ".html": "text/html", ".js": "application/javascript", ".css": "text/css",
+  ".svg": "image/svg+xml", ".json": "application/json", ".map": "application/json",
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+  ".gif": "image/gif", ".webp": "image/webp", ".woff": "font/woff",
+  ".woff2": "font/woff2", ".ico": "image/x-icon", ".txt": "text/plain",
 };
 
-function log(msg) {
-  console.log(`\n▶ ${msg}`);
-}
-
-function run(cmd, opts = {}) {
-  console.log(`  $ ${cmd}`);
-  execSync(cmd, { stdio: "inherit", cwd: repoRoot, shell: true, ...opts });
-}
-
-async function walk(dir) {
-  const out = [];
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...(await walk(full)));
-    else out.push(full);
-  }
-  return out;
-}
-
-function mimeFor(file) {
-  const ext = path.extname(file).toLowerCase();
-  const mime = MIME_BY_EXT[ext];
-  if (!mime) {
-    throw new Error(
-      `Unknown MIME type for extension "${ext}" (${file}). Add it to MIME_BY_EXT in scripts/pack-solution.mjs.`,
-    );
-  }
-  return mime;
-}
-
-function discoverAppName() {
-  const canvasAppsDir = path.join(solutionSrc, "CanvasApps");
-  if (!existsSync(canvasAppsDir)) {
-    throw new Error(
-      `solution/src/CanvasApps/ not found. Run \`node scripts/pull-solution.mjs\` first to seed the solution from Dataverse.`,
-    );
-  }
-  const metas = readdirSync(canvasAppsDir).filter((f) => f.endsWith(".meta.xml"));
-  if (metas.length === 0) {
-    throw new Error(
-      `No *.meta.xml under solution/src/CanvasApps/. Run \`node scripts/pull-solution.mjs\` first.`,
-    );
-  }
-  if (metas.length > 1) {
-    throw new Error(
-      `Multiple *.meta.xml found under solution/src/CanvasApps/ (${metas.join(", ")}). Set APPS[].appName explicitly in scripts/pack-solution.mjs.`,
-    );
-  }
-  return metas[0].replace(/\.meta\.xml$/, "");
-}
-
-async function regenerateMetaXml(appName, bundleDir, metaXmlPath) {
-  const files = await walk(bundleDir);
-  // Stable order: index.html first, then alphabetised — matches Power Apps
-  // export ordering closely enough for clean diffs.
-  const rels = files
-    .map((f) => path.relative(bundleDir, f).split(path.sep).join("/"))
-    .sort((a, b) => {
-      if (a === "index.html") return -1;
-      if (b === "index.html") return 1;
-      return a.localeCompare(b);
-    });
-
-  const uriLines = rels
-    .map(
-      (rel) =>
-        `    <CodeAppPackageUri>/CanvasApps/${appName}_CodeAppPackages/${rel}_ContentType_${mimeFor(rel)}</CodeAppPackageUri>`,
-    )
-    .join("\n");
-
-  const newBlock = `<CodeAppPackageUris>\n${uriLines}\n  </CodeAppPackageUris>`;
-
-  const xml = readFileSync(metaXmlPath, "utf8");
-  const updated = xml.replace(
-    /<CodeAppPackageUris>[\s\S]*?<\/CodeAppPackageUris>/,
-    newBlock,
-  );
-
-  if (updated === xml) {
-    throw new Error(
-      `Failed to locate <CodeAppPackageUris>...</CodeAppPackageUris> block in ${metaXmlPath}`,
-    );
-  }
-
-  writeFileSync(metaXmlPath, updated, "utf8");
-  console.log(`  ✓ rewrote ${rels.length} <CodeAppPackageUri> entries`);
-}
-
-async function buildAndBundle({ folder, appName }) {
-  const appRoot = path.join(repoRoot, folder);
-  const distDir = path.join(appRoot, "dist");
-  const bundleDir = path.join(solutionSrc, "CanvasApps", `${appName}_CodeAppPackages`);
-  const metaXmlPath = path.join(solutionSrc, "CanvasApps", `${appName}.meta.xml`);
-
-  log(`[${folder}] Building Code App (npm run build)`);
-  run(`npm --prefix "${folder}" run build`);
-
-  await stat(distDir).catch(() => {
-    throw new Error(`dist/ not found at ${distDir} after build`);
+function filesIn(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(directory, entry.name);
+    if (entry.isSymbolicLink()) throw new Error("Solution inputs must not contain symbolic links.");
+    return entry.isDirectory() ? filesIn(file) : [file];
   });
-
-  log(`[${folder}] Refreshing bundle in ${path.relative(repoRoot, bundleDir).split(path.sep).join("/")}`);
-  rmSync(bundleDir, { recursive: true, force: true });
-  mkdirSync(bundleDir, { recursive: true });
-  cpSync(distDir, bundleDir, { recursive: true });
-
-  log(`[${folder}] Regenerating <CodeAppPackageUris> in ${path.basename(metaXmlPath)}`);
-  await regenerateMetaXml(appName, bundleDir, metaXmlPath);
 }
 
-async function main() {
-  const config = JSON.parse(readFileSync(path.join(repoRoot, "PP-CoE-CodeApp", "power.config.json"), "utf8"));
-  verifySolutionDirectory(solutionSrc, config);
-
-  // Resolve appName for each app (auto-discover if null).
-  const resolvedApps = APPS.map((app) => ({
-    ...app,
-    appName: app.appName ?? discoverAppName(),
-  }));
-
-  for (const app of resolvedApps) {
-    await buildAndBundle(app);
+export function bundleMetadata(xml, appName, files, entryPoint = "index.html") {
+  if (!/<CodeAppPackageUris>[\s\S]*?<\/CodeAppPackageUris>/.test(xml)) {
+    throw new Error("Exported app metadata has no CodeAppPackageUris block.");
   }
-
-  log(`Packing ${packageType.toLowerCase()} solution`);
-  mkdirSync(solutionOut, { recursive: true });
-  rmSync(zipPath, { force: true });
-
-  // pac solution pack reads <Managed> from Solution.xml and refuses to produce
-  // a zip whose type doesn't match. Flip it for the duration of the pack, then
-  // restore — keeps the source-of-truth Solution.xml as Unmanaged in git.
-  const solutionXmlPath = path.join(solutionSrc, "Other", "Solution.xml");
-  const originalSolutionXml = readFileSync(solutionXmlPath, "utf8");
-  const wantManagedFlag = packageType === "Managed" ? "1" : "0";
-  const flipped = originalSolutionXml.replace(
-    /<Managed>[01]<\/Managed>/,
-    `<Managed>${wantManagedFlag}</Managed>`,
-  );
-  if (flipped === originalSolutionXml && !originalSolutionXml.includes(`<Managed>${wantManagedFlag}</Managed>`)) {
-    throw new Error(`Could not locate <Managed>...</Managed> in ${solutionXmlPath}`);
+  if (!files.includes(entryPoint) || path.extname(entryPoint).toLowerCase() !== ".html") {
+    throw new Error("Bundle must contain the configured HTML entry point.");
   }
-  writeFileSync(solutionXmlPath, flipped, "utf8");
+  // The player opens the first package URI, not the alphabetically first asset.
+  const entries = [entryPoint, ...files.filter((file) => file !== entryPoint).sort()].map((file) => {
+    const mime = mimeTypes[path.extname(file).toLowerCase()];
+    if (!mime || /[<>&"']/.test(file)) throw new Error(`Unsupported bundle filename: ${file}`);
+    return `    <CodeAppPackageUri>/CanvasApps/${appName}_CodeAppPackages/${file}_ContentType_${mime}</CodeAppPackageUri>`;
+  });
+  return xml.replace(/<CodeAppPackageUris>[\s\S]*?<\/CodeAppPackageUris>/,
+    `<CodeAppPackageUris>\n${entries.join("\n")}\n  </CodeAppPackageUris>`);
+}
 
-  const relZip = path.relative(repoRoot, zipPath).split(path.sep).join("/");
+export function packSolution({ app = codeApp(), managed = false, output, run = runCommand } = {}) {
+  const config = readAppConfig(app);
+  requireProvisioned(app, config);
+  const source = solutionSource(app, managed);
+  verifySolutionDirectory(source.directory, config);
+  if (managed) {
+    const unmanaged = solutionSource(app);
+    if (unmanaged.version !== source.version || unmanaged.appName !== source.appName) {
+      throw new Error("Managed and unmanaged baselines must describe the same app and solution version.");
+    }
+    verifySolutionDirectory(unmanaged.directory, config);
+  }
+  const outputDirectory = path.resolve(output ?? path.join(app.root, "solution", "out", app.key));
+  const type = managed ? "Managed" : "Unmanaged";
+  const filename = `${app.solutionName}_v${source.version}_${type.toLowerCase()}.zip`;
+  const zip = path.join(outputDirectory, filename);
+  if (existsSync(zip) || existsSync(`${zip}.provenance.json`)) {
+    throw new Error("Output already exists; choose a fresh output directory instead of overwriting an earlier artifact.");
+  }
+  const working = mkdtempSync(path.join(tmpdir(), "ppcoe-pack-"));
   try {
-    run(
-      `pac solution pack --folder solution/src --zipFile "${relZip}" --packageType ${packageType}`,
-    );
+    const stage = path.join(working, "source");
+    cpSync(source.directory, stage, { recursive: true });
+    sanitizeSolution(stage);
+    const dist = path.join(app.appDirectory, "dist");
+    rmSync(dist, { recursive: true, force: true });
+    run("npm", ["run", "build"], app.appDirectory);
+    if (!existsSync(path.join(dist, config.buildEntryPoint))) throw new Error("Fresh build has no entry point.");
+    const bundle = path.join(stage, "CanvasApps", `${source.appName}_CodeAppPackages`);
+    rmSync(bundle, { recursive: true, force: true });
+    cpSync(dist, bundle, { recursive: true });
+    const metadata = path.join(stage, "CanvasApps", `${source.appName}.meta.xml`);
+    writeFileSync(metadata, bundleMetadata(readFileSync(metadata, "utf8"), source.appName,
+      filesIn(dist).map((file) => path.relative(dist, file).split(path.sep).join("/")), config.buildEntryPoint));
+    const stagedZip = path.join(working, filename);
+    run("pac", ["solution", "pack", "--folder", stage, "--zipFile", stagedZip, "--packageType", type], app.root);
+    if (!existsSync(stagedZip)) throw new Error("PAC did not produce the requested solution ZIP.");
+    const check = path.join(working, "verified");
+    run("pac", ["solution", "unpack", "--zipFile", stagedZip, "--folder", check, "--packageType", type], app.root);
+    verifySolutionDirectory(check, config);
+    verifyBuiltBundle(check, dist, config.buildEntryPoint);
+    mkdirSync(outputDirectory, { recursive: true });
+    const provenance = {
+      app: app.key, solution: app.solutionName, version: source.version, packageType: type,
+      commit: process.env.GITHUB_SHA ?? null,
+      sha256: createHash("sha256").update(readFileSync(stagedZip)).digest("hex"),
+    };
+    cpSync(stagedZip, zip);
+    writeFileSync(`${zip}.provenance.json`, `${JSON.stringify(provenance, null, 2)}\n`);
+    return { zip, ...provenance };
   } finally {
-    writeFileSync(solutionXmlPath, originalSolutionXml, "utf8");
+    rmSync(working, { recursive: true, force: true });
   }
+}
 
-  // pac sometimes exits 0 even when it refuses to produce the zip — verify.
-  await stat(zipPath).catch(() => {
-    throw new Error(`pac solution pack reported success but ${path.relative(repoRoot, zipPath)} was not created. Scroll up for the pac error.`);
-  });
-
-  const verificationDir = mkdtempSync(path.join(tmpdir(), "ppcoe-pack-check-"));
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    run(`pac solution unpack --zipFile "${zipPath}" --folder "${verificationDir}" --packageType ${packageType}`);
-    verifySolutionDirectory(verificationDir, config);
+    const { values } = parseArgs({ options: {
+      app: { type: "string", default: "coe" }, managed: { type: "boolean" }, output: { type: "string" },
+    } });
+    const result = packSolution({ app: codeApp(values.app), managed: values.managed, output: values.output });
+    console.log(`Verified source-built artifact: ${result.zip}\nDestination import, binding and consent remain unverified.`);
   } catch (error) {
-    throw new Error(`Packed artifact verification failed; do not import ${path.basename(zipPath)}. ${error.message}`);
-  } finally {
-    rmSync(verificationDir, { recursive: true, force: true });
+    console.error(`Pack failed: ${error.message}`);
+    process.exitCode = 1;
   }
-
-  log("Done");
-  console.log(`  📦 ${relZip}`);
-  console.log(`\nNext: import the zip into a Dataverse env, wire the connection reference.`);
 }
-
-main().catch((err) => {
-  console.error(`\n✗ pack-solution failed: ${err.message}`);
-  process.exit(1);
-});

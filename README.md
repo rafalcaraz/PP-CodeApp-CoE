@@ -12,6 +12,22 @@ tenant.
 > Built with React 19 + TypeScript + Vite + Fluent UI v9, packaged as a managed
 > Power Platform solution (`PPCoECodeApp`).
 
+**Two-app repository:** `PP-CoE-CodeApp/` remains the inventory/governance app,
+including Power Platform credit reporting and its existing Graph enrichment.
+`CostControls-CodeApp/` now owns the separate MAC/Graph Cost Controls playground,
+reporting, policies and credit requests, with only its own custom-connector
+registration. CostControls is provisioned and published separately in `ralop-prov`,
+with verified, sanitized managed and unmanaged solution baselines. Its source-built
+managed package has imported into the separate Diamond tenant; player launch,
+consent and a user-confirmed balance read are verified. CoE `1.1.0.12` is now
+published to dev and upgraded in Diamond without MAC registration or solution
+ownership, preserving both app identities and the standalone app's bindings.
+After the upgrade, standalone balances loaded again and the user confirmed the
+updated CoE opens an inventory list after reloading the player.
+Both apps have genuine managed and unmanaged source baselines. See
+[`solution/README.md`](solution/README.md) for the source-first CI/CD model,
+separate solution baselines and cloud-cutover prerequisites.
+
 ![Dashboards](PP-CoE-CodeApp/docs/img/01-dashboards.png)
 
 ---
@@ -176,12 +192,17 @@ PP-CodeApp-CoE/
 │   │   ├── generated/        # auto-generated connector clients — DO NOT hand-edit
 │   │   └── featureFlags/     # cross-cutting feature flags
 │   └── docs/                 # schema samples, payload samples, integration guides
-├── solution/                 # Unpacked Power Platform solution (PPCoECodeApp)
+├── CostControls-CodeApp/      # Independent MAC/Graph Cost Controls app
+├── packages/api-explorer/     # Shared request/response inspector UI
+├── code-apps.json             # Explicit app-to-solution mapping
+├── solution/                 # Separately owned Power Platform solution sources
 │   ├── src/                  # Tracked: Solution.xml, Customizations.xml, *.meta.xml
+│   ├── managed/src/          # CoE genuine managed export baseline
+│   ├── cost-controls/        # CostControls unmanaged and managed export baselines
 │   └── out/                  # (gitignored) Packed solution zips
 ├── scripts/
 │   ├── pack-solution.mjs     # Build the Code App + pack the solution zip
-│   └── pull-solution.mjs     # Re-sync solution/src/ from Dataverse
+│   └── pull-solution.mjs     # Capture verified/sanitized exports for review
 └── .github/workflows/        # CI, CodeQL, release
 ```
 
@@ -248,8 +269,8 @@ It does not import anywhere or produce a managed release.
 Requires Node 22.18+, npm and authenticated PAC on PATH. The one-time private
 bindings setup is shared with local development. Use `npm run push -- --dry-run`
 to build/check local staging without any tenant commands, or
-`npm run push -- --help` for details. Do not use `pa app push` 1.3.0 for this
-solution-backed app: its mapper drops logical connection names.
+`npm run push -- --help` for details. Do not use `pa app push` 1.3.0 or 1.4.2
+for routine publication: their exported registration loses logical connection names.
 See [publishing details](solution/README.md#single-command-source-publish).
 
 Common commands (run from `PP-CoE-CodeApp/`):
@@ -263,7 +284,33 @@ npm run test:run       # Vitest, single CI run
 npm test               # Vitest in watch mode
 ```
 
-CI (lint + type-check + build + tests) runs on every push/PR via
+### Daily work and releases
+
+| Stage | How to operate |
+|---|---|
+| Start work | Create a feature worktree from the latest `dev`, the repository default. Each session keeps its own feature branch. |
+| Integrate | Push the feature branch and open a PR with **base `dev`**. Merge after required checks pass; squash is fine here. |
+| Prepare a release | Verify the intended dev build and solution baselines, then open a **`dev` -> `main`** promotion PR. Use a merge commit, not squash/rebase. |
+| Publish | Manually dispatch the selected app's release workflow on **`main`**. CoE and CostControls have separate versioned managed ZIPs. |
+
+Both `dev` and `main` require PRs and passing CI, CodeQL and branch-policy
+checks; direct and force pushes are blocked, including for administrators.
+`main` only accepts promotion PRs from this repository's `dev` branch.
+No second reviewer is required, so the maintainer can merge their own PRs.
+
+Existing worktrees do not switch branches or bases when the default changes.
+For an older session, explicitly check its ancestry and set the PR base to
+`dev`; do not just rename its branch. The Copilot app may retain a selected
+base, so confirm **`dev`** when creating a session. Accept the reviewed
+`.github/github-app.yml` configuration in the app when prompted; it supplies
+agent guidance, not a hidden branch-switching script.
+
+`main` is approved release source, not an automatic production deployment.
+Automatic dev tenant deployment is separately gated and remains disabled until
+private settings, reviewed cloud fingerprints and the protected environment
+are configured. Worktrees isolate files, **not** the shared cloud apps.
+
+CI (lint + type-check + build + tests) runs on relevant pushes and every PR to `dev` and `main` via
 [`ppcoecodeapp-ci.yml`](.github/workflows/ppcoecodeapp-ci.yml); CodeQL runs on
 push/PR and weekly via
 [`ppcoecodeapp-codeql.yml`](.github/workflows/ppcoecodeapp-codeql.yml).

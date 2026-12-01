@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-function readJsonElement(xml, name) {
+export function readJsonElement(xml, name) {
   const matches = [...xml.matchAll(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "g"))];
   assert.equal(matches.length, 1, `Expected exactly one app ${name} element; use a single-app metadata file.`);
   const json = matches[0][1]
@@ -15,7 +16,8 @@ function readJsonElement(xml, name) {
     .replace(/&#x([0-9a-f]+);/gi, (_, value) => String.fromCodePoint(Number.parseInt(value, 16)))
     .replace(/&#([0-9]+);/g, (_, value) => String.fromCodePoint(Number.parseInt(value, 10)))
     .replace(/&amp;/g, "&");
-  return JSON.parse(json);
+  try { return JSON.parse(json); }
+  catch { throw new Error(`Exported app ${name} contains invalid JSON; raw metadata is not logged.`); }
 }
 
 export function verifyCodeAppExport(xml, config) {
@@ -26,7 +28,10 @@ export function verifyCodeAppExport(xml, config) {
   assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort(), "App connection keys changed.");
   const reverseDependencies = Object.fromEntries(Object.keys(expected).map((key) => [key, []]));
   const cdsNames = new Set(cds.cdsdependencies
-    .filter((dependency) => Number(dependency.componenttype) === 10156)
+    .filter((dependency) => dependency.componenttypeplatformname == null
+      ? Number(dependency.componenttype) === 10156
+      : typeof dependency.componenttypeplatformname === "string"
+        && dependency.componenttypeplatformname.toLowerCase() === "connectionreference")
     .map((dependency) => dependency.logicalname));
   const missingLogical = Object.entries(expected)
     .filter(([key, ref]) => ref.xrmConnectionReferenceLogicalName
@@ -89,6 +94,68 @@ export function verifySolutionDirectory(directory, config) {
   const files = readdirSync(appDirectory).filter((name) => name.endsWith(".meta.xml"));
   assert.equal(files.length, 1, "Expected exactly one exported Code App metadata file.");
   verifyCodeAppExport(readFileSync(path.join(appDirectory, files[0]), "utf8"), config);
+  if (Object.values(config.connectionReferences).some((ref) =>
+    ref.xrmConnectionReferenceLogicalName === "msftcsa_MACCostControlsConnRef")) {
+    const workflows = path.join(directory, "Workflows");
+    assert.ok(!existsSync(workflows) || readdirSync(workflows).length === 0,
+      "CostControls must not package CoE flows.");
+    const customizations = path.join(directory, "Other", "Customizations.xml");
+    if (existsSync(customizations)) {
+      const logicalNames = [...readFileSync(customizations, "utf8")
+        .matchAll(/<connectionreference\s+connectionreferencelogicalname="([^"]+)"/g)].map(([, name]) => name);
+      assert.deepEqual(logicalNames, ["msftcsa_MACCostControlsConnRef"],
+        "CostControls must package only its custom-connector connection reference.");
+    }
+    const connectorDirectory = path.join(directory, "Connectors");
+    const definitions = readdirSync(connectorDirectory).filter((name) => name.endsWith("_openapidefinition.json"));
+    assert.equal(definitions.length, 1, "CostControls must package exactly its own connector definition.");
+    const operationIds = (definition) => new Set(Object.values(definition.paths ?? {})
+      .flatMap((route) => Object.values(route)).filter((operation) => operation?.operationId)
+      .map((operation) => operation.operationId));
+    const required = operationIds(JSON.parse(readFileSync(new URL("../connectors/CostControlsCustomConnector/apiDefinition.swagger.json", import.meta.url), "utf8")));
+    const actual = operationIds(JSON.parse(readFileSync(path.join(connectorDirectory, definitions[0]), "utf8")));
+    assert.ok([...required].every((id) => actual.has(id)),
+      "CostControls solution connector is stale or incomplete. Capture the updated real connector; do not distribute the earlier snapshot.");
+  } else {
+    const connectorDirectory = path.join(directory, "Connectors");
+    assert.ok(!existsSync(connectorDirectory)
+      || !readdirSync(connectorDirectory).some((file) => file.toLowerCase().includes("costcontrosl")),
+    "CoE solution still owns CostControls connector components. Remove them from the CoE solution during authorized cutover; importing unmanaged source does not delete old components.");
+    for (const file of ["Customizations.xml", "Solution.xml"]) {
+      const source = path.join(directory, "Other", file);
+      assert.ok(!existsSync(source) || !/msftcsa_(?:MACCostControls|5Fcostcontrosl)/i.test(readFileSync(source, "utf8")),
+        "CoE solution still includes CostControls references or component ownership.");
+    }
+  }
+
+}
+
+export function verifyBuiltBundle(directory, dist, entryPoint = "index.html") {
+  const appDirectory = path.join(directory, "CanvasApps");
+  const metadata = readdirSync(appDirectory).filter((name) => name.endsWith(".meta.xml"));
+  assert.equal(metadata.length, 1, "Expected exactly one app when verifying its built bundle.");
+  const bundleName = `${metadata[0].slice(0, -".meta.xml".length)}_CodeAppPackages`;
+  const bundle = path.join(appDirectory, bundleName);
+  function hashes(root, folder = root) {
+    return readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, "en")).flatMap((entry) => {
+      const file = path.join(folder, entry.name);
+      assert.ok(!entry.isSymbolicLink(), "Built bundles cannot contain symbolic links.");
+      return entry.isDirectory() ? hashes(root, file)
+        : [[path.relative(root, file).split(path.sep).join("/"), createHash("sha256").update(readFileSync(file)).digest("hex")]];
+    });
+  }
+  const expected = hashes(dist);
+  assert.deepEqual(hashes(bundle), expected, "Exported Code App bundle does not match the freshly built source assets.");
+  const xml = readFileSync(path.join(appDirectory, metadata[0]), "utf8");
+  const prefix = `/CanvasApps/${bundleName}/`;
+  const packageUris = [...xml.matchAll(/<CodeAppPackageUri>([^<]+)<\/CodeAppPackageUri>/g)].map(([, uri]) => uri);
+  assert.equal(packageUris[0], `${prefix}${entryPoint}_ContentType_text/html`,
+    "Configured HTML entry point must be the first package URI with text/html content type.");
+  const uris = packageUris.map((uri) => {
+    assert.ok(uri.startsWith(prefix) && uri.includes("_ContentType_"), "Invalid Code App package URI.");
+    return uri.slice(prefix.length).split("_ContentType_")[0];
+  });
+  assert.deepEqual(uris.sort(), expected.map(([file]) => file).sort(), "Exported package URIs do not reference the complete built bundle.");
 }
 
 function main() {

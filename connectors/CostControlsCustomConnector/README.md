@@ -21,15 +21,20 @@ These files are standalone connector sources, not a managed solution ZIP.
 Import and connection creation below are steps for **you** to perform in your
 environment; importing this definition alone does not deploy or wire the app.
 
-The repository also includes a registered-connector API playground and the
-dedicated **Cost Controls** reporting/management area. They use the generated
+The separate `CostControls-CodeApp/` now contains the registered-connector API
+playground and **Cost Controls** reporting/management area. They use the generated
 `CostControsl_CustomConnService` directly through
 `msftcsa_MACCostControlsConnRef`, not a passthrough flow. The generated spelling
 matches the existing registered connector and is deliberately preserved.
 See the [app usage guide](../../PP-CoE-CodeApp/docs/connector-playground.md#dedicated-cost-controls).
-The exported connector and connection-reference components are under
-`solution/src/`; configure their client settings and connection in your own
-environment.
+The separately provisioned app and real exported connector/environment-variable
+definitions are under `solution/cost-controls/src/`, with a matching managed
+baseline under `solution/cost-controls/managed/src/`. Both exports were checked
+for the logical reference, all 38 operations and the deployed bundle before
+sanitization. CoE source no longer registers this connector; its existing cloud
+deployment is unchanged pending a separate cutover. Its Graph enrichment and
+Admins V2 consumption reporting remain intact.
+See the [two-solution lifecycle](../../solution/README.md) before cloud cutover.
 
 **Upgrade checkpoint:** the standalone definition, refreshed `.power` schema and
 regenerated service now expose all 38 actions. The app wires the new typed methods
@@ -44,11 +49,11 @@ without CreditReq.ReadWrite.All. Broad Read.All covers usage reports, but reques
 access/decisions require their documented permission and runtime roles. Verify the
 actual connection scope and consent privately if these operations return 403;
 this change does not alter user authentication settings. The checked-in
-`solution/src/` connector is still an earlier 24-action snapshot, not evidence of
-the current source environment. Reconcile it through the authorized export/unpack
-workflow in `solution/README.md` before packaging a release; do not distribute
-that older snapshot as the Wave 2 build.
-Local app wiring is neither a publish nor proof of tenant runtime availability.
+`solution/cost-controls/src/` connector now contains the verified 38-operation
+export, replacing the earlier 24-action snapshot. Keep later changes synchronized
+through the authorized export/unpack workflow in `solution/README.md`.
+Publication and export verification are not proof of delegated consent or live
+API authorization.
 
 ## 1. Register your Microsoft Entra application
 

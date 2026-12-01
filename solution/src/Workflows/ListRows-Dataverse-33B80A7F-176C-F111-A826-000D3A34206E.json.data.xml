@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Workflow WorkflowId="{33b80a7f-176c-f111-a826-000d3a34206e}" Name="ListRows-Dataverse" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <JsonFileName>/Workflows/ListRows-Dataverse-33B80A7F-176C-F111-A826-000D3A34206E.json</JsonFileName>
   <Type>1</Type>

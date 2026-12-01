@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CanvasApp xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Name>msftcsa_costcontrols_b5653</Name>
+  <AppVersion>2026-12-01T04:01:32Z</AppVersion>
+  <Status>Ready</Status>
+  <CreatedByClientVersion>0.0.0.0</CreatedByClientVersion>
+  <MinClientVersion>0.0.0.0</MinClientVersion>
+  <Tags>{}</Tags>
+  <IsCdsUpgraded>0</IsCdsUpgraded>
+  <GalleryItemId xsi:nil="true"></GalleryItemId>
+  <BackgroundColor>RGBA(255,255,255,1)</BackgroundColor>
+  <DisplayName>Cost Controls</DisplayName>
+  <Description>Microsoft 365 Cost Controls reporting and management</Description>
+  <CommitMessage xsi:nil="true"></CommitMessage>
+  <Publisher xsi:nil="true"></Publisher>
+  <AuthorizationReferences>[]</AuthorizationReferences>
+  <ConnectionReferences>{"84314172-45ee-4af9-a76e-cded5bca1bf2":{"id":"/providers/Microsoft.PowerApps/apis/shared_msftcsa-5fcostcontrosl-2dcustomconn-5f55e4fbc80e016c41","xrmConnectionReferenceLogicalName":"msftcsa_MACCostControlsConnRef","displayName":"CostControsl-CustomConn","iconUri":"https://defaulticons.powerapps.com/defaulticons/api-dedicated.png","dataSources":["msftcsa_5fcostcontrosl_2dcustomconn_5f55e4fbc80e016c41"],"dependencies":[],"dependents":[],"parameterHints":{},"parameterHintsV2":{},"isOnPremiseConnection":false,"bypassConsent":false,"dataSets":{},"apiTier":"Standard","customApiLogicalName":"msftcsa_5Fcostcontrosl-2Dcustomconn","isCustomApiSolutionAware":true}}</ConnectionReferences>
+  <DatabaseReferences>{}</DatabaseReferences>
+  <AppComponents>[]</AppComponents>
+  <AppComponentDependencies>[]</AppComponentDependencies>
+  <CanConsumeAppPass>1</CanConsumeAppPass>
+  <CanvasAppType>4</CanvasAppType>
+  <BypassConsent>0</BypassConsent>
+  <AdminControlBypassConsent>0</AdminControlBypassConsent>
+  <EmbeddedApp xsi:nil="true"></EmbeddedApp>
+  <IntroducedVersion>1.0</IntroducedVersion>
+  <CdsDependencies>{"cdsdependencies":[{"logicalname":"msftcsa_5Fcostcontrosl-2Dcustomconn","componenttype":372,"componenttypeplatformname":"connector"},{"logicalname":"msftcsa_MACCostControlsConnRef","componenttype":10156,"componenttypeplatformname":"ConnectionReference"}]}</CdsDependencies>
+  <IsCustomizable>1</IsCustomizable>
+  <CodeAppPackageUris>
+    <CodeAppPackageUri>/CanvasApps/msftcsa_costcontrols_b5653_CodeAppPackages/index.html_ContentType_text/html</CodeAppPackageUri>
+    <CodeAppPackageUri>/CanvasApps/msftcsa_costcontrols_b5653_CodeAppPackages/assets/CostControls-D5yelDpe.js_ContentType_application/javascript</CodeAppPackageUri>
+    <CodeAppPackageUri>/CanvasApps/msftcsa_costcontrols_b5653_CodeAppPackages/assets/CostManagementApiPlayground-DIi-G4-5.js_ContentType_application/javascript</CodeAppPackageUri>
+    <CodeAppPackageUri>/CanvasApps/msftcsa_costcontrols_b5653_CodeAppPackages/assets/index-DcaAh80B.js_ContentType_application/javascript</CodeAppPackageUri>
+    <CodeAppPackageUri>/CanvasApps/msftcsa_costcontrols_b5653_CodeAppPackages/assets/index-lSI7ZkC9.css_ContentType_text/css</CodeAppPackageUri>
+    <CodeAppPackageUri>/CanvasApps/msftcsa_costcontrols_b5653_CodeAppPackages/assets/wave2-Da6q0uXA.js_ContentType_application/javascript</CodeAppPackageUri>
+  </CodeAppPackageUris>
+</CanvasApp>

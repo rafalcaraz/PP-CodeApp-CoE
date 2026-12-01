@@ -35,7 +35,8 @@
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.15.1",
     "recharts": "^3.8.1",
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.0",
+    "@ppcoe/api-explorer": "file:../packages/api-explorer"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

@@ -12,6 +12,20 @@ clobbers the patches.
 
 ## TL;DR
 
+There are now two independently installed apps. The default script target
+remains `PP-CoE-CodeApp`; pass `CostControls-CodeApp` to repair the standalone
+MAC connector. Each app's postinstall uses its own target. Neither command
+connects to or modifies a cloud environment.
+
+```powershell
+node scripts\fixup-generated-connectors.mjs
+node scripts\fixup-generated-connectors.mjs CostControls-CodeApp
+```
+
+The custom Cost Controls service/model and raw connector schema now live only
+in `CostControls-CodeApp`. Generic explorer UI is shared through the local
+`packages/api-explorer` package, installed separately into each app.
+
 - A regen of `src/generated/services/*.ts` may reintroduce TS1005 /
   TS1109 / TS1016 errors.
 - We auto-heal via a **postinstall** hook that runs
@@ -114,22 +128,31 @@ is idempotent and rejects a conflicting pre-existing replacement type name.
 No generated service signatures, operation routing or connection metadata are
 changed by this model repair.
 
+Postinstall also runs `fixup-generated-app-metadata.mjs`. Each app's canonical
+`.power/schemas/appschemas/dataSourcesInfo.json` supplies operation metadata;
+the generator restricts it to the registrations in that app's
+`power.config.json`, rejects missing registered metadata, and regenerates
+`dataSourcesInfo.ts` and `src/generated/index.ts`. Refresh the canonical JSON
+when refreshing connector schemas/clients; do not manually edit the generated
+TypeScript registry/barrel.
+
 Run its focused regression checks from the repository root:
 
 ```powershell
-node --test scripts\fixup-generated-models.test.mjs
+node --test scripts\fixup-generated-models.test.mjs scripts\fixup-generated-app-metadata.test.mjs
 ```
 
 ## Files this script will touch
 
-The entry point scans `PP-CoE-CodeApp/src/generated/services/*.ts` for the
-service transforms above, and `PP-CoE-CodeApp/src/generated/models/*.ts` for
-the OData alias repair. It never touches:
+The entry point scans the selected app's `src/generated/services/*.ts` for the
+service transforms above, and `src/generated/models/*.ts` for the OData alias
+repair. It also regenerates that app's metadata registry/barrel as described
+above. It never touches:
 
-- `.power/schemas/*` (raw connector schema JSON)
+- raw connector `*.Schema.json` files
 - `src/data/*` (your hand-written code — including
   `src/data/dlpPolicies.ts`, the narrow DLP wrapper)
-- Anything outside `src/generated/services/` and `src/generated/models/`
+- Any other app's generated files
 
 If you need a non-mechanical fix (a bug pattern the regex transforms
 can't safely handle), do it in your hand-written wrapper in

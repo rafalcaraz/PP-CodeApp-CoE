@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
+import { codeApp } from "./code-apps.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -92,7 +93,7 @@ export function toPacPublishConfig(config) {
 
 function main() {
   const { values } = parseArgs({
-    options: { config: { type: "string" }, output: { type: "string" } },
+    options: { config: { type: "string" }, output: { type: "string" }, app: { type: "string", default: "coe" } },
   });
   if (!values.config || !values.output) {
     throw new Error("Usage: node scripts/prepare-code-app-publish.mjs --config <resolved-config> --output <private-directory>");
@@ -109,10 +110,10 @@ function main() {
   if (!config.appId || !config.environmentId) {
     throw new Error("An existing app ID and explicit source environment ID are required.");
   }
-  const canonical = JSON.parse(readFileSync(path.join(repoRoot, "PP-CoE-CodeApp", "power.config.json"), "utf8"));
+  const appRoot = codeApp(values.app).appDirectory;
+  const canonical = JSON.parse(readFileSync(path.join(appRoot, "power.config.json"), "utf8"));
   validatePublishConfig(config, canonical);
   const compatible = toPacPublishConfig(config);
-  const appRoot = path.join(repoRoot, "PP-CoE-CodeApp");
   if (!existsSync(path.join(appRoot, "dist", config.buildEntryPoint))) {
     throw new Error("Build the app before preparing a publish directory.");
   }

@@ -1,22 +1,18 @@
-name: PPCoECodeApp CodeQL
+name: Code Apps CodeQL
 
 on:
   push:
-    branches: [main]
+    branches: [dev, main]
     paths:
       - 'PP-CoE-CodeApp/**'
+      - 'CostControls-CodeApp/**'
+      - 'packages/**'
+      - 'scripts/**'
       - '.github/workflows/ppcoecodeapp-codeql.yml'
   pull_request:
-    branches: [main]
-    paths:
-      - 'PP-CoE-CodeApp/**'
-      - '.github/workflows/ppcoecodeapp-codeql.yml'
+    branches: [dev, main]
   schedule:
     - cron: '0 6 * * 1'  # Every Monday at 6am UTC
-
-defaults:
-  run:
-    working-directory: PP-CoE-CodeApp
 
 jobs:
   analyze:
@@ -40,20 +36,26 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          source-root: PP-CoE-CodeApp
+          source-root: .
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
-          cache-dependency-path: PP-CoE-CodeApp/package-lock.json
+          cache-dependency-path: |
+            PP-CoE-CodeApp/package-lock.json
+            CostControls-CodeApp/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm --prefix PP-CoE-CodeApp ci
+          npm --prefix CostControls-CodeApp ci
 
       - name: Build
-        run: npm run build
+        run: |
+          npm --prefix PP-CoE-CodeApp run build
+          npm --prefix CostControls-CodeApp run build
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
