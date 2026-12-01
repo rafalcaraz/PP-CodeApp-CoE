@@ -164,7 +164,8 @@ private backup export, and check that another session has not published newer
 work. Do not overwrite that work with an older checkout.
 
 - A passing build or successful CLI exit does **not** prove deployability.
-- Do not use `pa app push` with CLI 1.3.0: its mapper drops logical connection
+- Do not use `pa app push` with CLI 1.3.0 or 1.4.2 for routine publishing: fresh
+  exports showed lost logical connection
   reference names. Use `npm --prefix PP-CoE-CodeApp run push`, which builds the
   current checkout, resolves its ignored local bindings, prepares compatible
   PAC metadata, backs up the source and verifies a fresh post-push export.

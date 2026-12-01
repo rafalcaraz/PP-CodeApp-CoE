@@ -1,0 +1,92 @@
+name: Deploy Code Apps to dev
+
+on:
+  workflow_run:
+    workflows: ['Code Apps CI']
+    types: [completed]
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-apps-ralop-prov
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'dev' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      vars.PP_DEV_DEPLOY_ENABLED == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    environment: ralop-prov
+    env:
+      PP_DEV_URL: ${{ vars.PP_DEV_URL }}
+      PAC_APP_ID: ${{ secrets.PAC_APP_ID }}
+      PAC_CLIENT_SECRET: ${{ secrets.PAC_CLIENT_SECRET }}
+      PAC_TENANT_ID: ${{ secrets.PAC_TENANT_ID }}
+      COE_SETTINGS: ${{ secrets.COE_DEPLOYMENT_SETTINGS }}
+      COST_SETTINGS: ${{ secrets.COST_CONTROLS_DEPLOYMENT_SETTINGS }}
+      COE_CLOUD_SHA256: ${{ vars.COE_APPROVED_CLOUD_SHA256 }}
+      COST_CLOUD_SHA256: ${{ vars.COST_CONTROLS_APPROVED_CLOUD_SHA256 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Fail before tenant access unless both apps are provisioned
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          $currentDev = git ls-remote origin refs/heads/dev
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (($currentDev -split '\s+')[0] -ne $env:SOURCE_SHA) { throw 'A newer dev commit exists; refusing an out-of-order development deployment.' }
+          node --input-type=module -e "import {codeApp,requireProvisioned,solutionSource} from './scripts/code-apps.mjs'; for (const key of ['coe','cost-controls']) { const app=codeApp(key); requireProvisioned(app); solutionSource(app); }"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!$env:PP_DEV_URL -or $env:PP_DEV_URL.TrimEnd('/') -ne 'https://ralop-prov.crm.dynamics.com') { throw 'Unexpected development target.' }
+          if (!$env:COE_SETTINGS -or !$env:COST_SETTINGS -or $env:COE_CLOUD_SHA256 -notmatch '^[a-f0-9]{64}$' -or $env:COST_CLOUD_SHA256 -notmatch '^[a-f0-9]{64}$') { throw 'Private settings and approved cloud fingerprints are required for BOTH apps.' }
+      - name: Install locked app dependencies
+        shell: pwsh
+        run: |
+          npm --prefix PP-CoE-CodeApp ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix CostControls-CodeApp ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: microsoft/powerplatform-actions/actions-install@v1
+      - name: Authenticate to confirmed dev
+        shell: pwsh
+        run: |
+          & $env:POWERPLATFORMTOOLS_PACPATH auth create --applicationId "$env:PAC_APP_ID" --clientSecret "$env:PAC_CLIENT_SECRET" --tenant "$env:PAC_TENANT_ID" --environment "$env:PP_DEV_URL"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Split-Path $env:POWERPLATFORMTOOLS_PACPATH | Add-Content $env:GITHUB_PATH
+      - name: Import source-built solutions and verify fresh exports
+        shell: pwsh
+        env:
+          GITHUB_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          $coe = Join-Path $env:RUNNER_TEMP 'coe-deployment-settings.json'
+          $cost = Join-Path $env:RUNNER_TEMP 'cost-deployment-settings.json'
+          try {
+            [IO.File]::WriteAllText($coe, $env:COE_SETTINGS)
+            [IO.File]::WriteAllText($cost, $env:COST_SETTINGS)
+            node scripts\deploy-solution.mjs --app cost-controls --environment "$env:PP_DEV_URL" --settings "$cost" --expected-cloud-sha256 "$env:COST_CLOUD_SHA256" --output "$env:RUNNER_TEMP\verified-snapshots\cost-controls"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            node scripts\deploy-solution.mjs --app coe --environment "$env:PP_DEV_URL" --settings "$coe" --expected-cloud-sha256 "$env:COE_CLOUD_SHA256" --output "$env:RUNNER_TEMP\verified-snapshots\coe"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-Item -LiteralPath $coe, $cost -Force -ErrorAction SilentlyContinue
+          }
+      - name: Preserve only verified sanitized snapshots for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: solution-snapshots-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/verified-snapshots/
+          if-no-files-found: error
+          retention-days: 30

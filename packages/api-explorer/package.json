@@ -1,0 +1,21 @@
+{
+  "name": "@ppcoe/api-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./CopyTextButton": "./src/CopyTextButton.tsx",
+    "./playgroundStyles": "./src/playgroundStyles.ts",
+    "./responseHeaders": "./src/responseHeaders.ts",
+    "./responseSearch": "./src/responseSearch.ts",
+    "./ResponseViewer": "./src/ResponseViewer.tsx",
+    "./schema": "./src/schema.ts",
+    "./SchemaField": "./src/SchemaField.tsx",
+    "./Status": "./src/Status.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "@fluentui/react-components": "^9.73.8",
+    "@fluentui/react-icons": "^2.0.327"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "cost-controls-code-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "push": "node ../scripts/push-code-app.mjs --app cost-controls",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "postinstall": "node ../scripts/fixup-generated-connectors.mjs CostControls-CodeApp"
+  },
+  "dependencies": {
+    "@fluentui/react-components": "^9.73.8",
+    "@fluentui/react-icons": "^2.0.327",
+    "@microsoft/power-apps": "^1.1.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.15.1",
+    "recharts": "^3.8.1",
+    "@ppcoe/api-explorer": "file:../packages/api-explorer"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@microsoft/power-apps-vite": "^1.0.2",
+    "@playwright/test": "^1.60.0",
+    "@testing-library/jest-dom": "6.6.3",
+    "@testing-library/react": "16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "@vitest/coverage-v8": "4.1.11",
+    "eslint": "^9.39.1",
+    "eslint-import-resolver-typescript": "3.7.0",
+    "eslint-plugin-boundaries": "5.0.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.5.0",
+    "jsdom": "25.0.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.4",
+    "vite": "^7.2.4",
+    "vitest": "4.1.11"
+  }
+}

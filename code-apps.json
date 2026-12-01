@@ -1,0 +1,14 @@
+{
+  "coe": {
+    "appRoot": "PP-CoE-CodeApp",
+    "solutionName": "PPCoECodeApp",
+    "solutionRoot": "solution/src",
+    "managedSolutionRoot": "solution/managed/src"
+  },
+  "cost-controls": {
+    "appRoot": "CostControls-CodeApp",
+    "solutionName": "CostControlsCodeApp",
+    "solutionRoot": "solution/cost-controls/src",
+    "managedSolutionRoot": "solution/cost-controls/managed/src"
+  }
+}

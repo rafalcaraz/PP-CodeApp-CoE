@@ -1,10 +1,15 @@
 # Reusable Power Platform credit-report framework
 
 This is the implementation guide for **Dashboards > Consumption & Value**
-and **Cost Controls > Power Platform credit usage** (`#/cost-controls/power-platform`).
+and **Power Platform credits > Power Platform credit usage** (`#/cost-controls/power-platform`).
 The framework lives in `src/shared/credit-reports/`; consumers must import its
-public `index.ts` barrel, **not** the Cost Controls feature or individual
+public `index.ts` barrel, **not** the CoE credit-report feature or individual
 generated services.
+
+MAC/Graph reporting, policies and credit requests now live in the separate
+[`CostControls-CodeApp`](../../CostControls-CodeApp/README.md), not in this app.
+CoE retains the Admins V2 report framework and its independent Graph
+service-principal enrichment.
 
 The current implementation acquires and imports Daily reports, retains multiple
 captures in session memory, reconciles overlapping reported days, exposes pure
@@ -38,7 +43,7 @@ canvas. `data/dashboardCreditReports.ts` defines its template and persisted tile
 configuration; `components/credit-reports/` owns report controls, the dashboard-local
 source, report tile editor and renderers. `data/dashboardCreditInventory.ts` is
 the explicit current-inventory read adapter. `ConsumptionDashboard.tsx` remains
-the compact compatibility experience in Cost Controls. Both entry points reuse
+the compact compatibility experience in CoE's credit-report feature. Both entry points reuse
 shared projections and charts; neither defines capture reconciliation policy or
 imports from a sibling feature.
 
@@ -51,7 +56,7 @@ app-wide React context.
 
 ```mermaid
 sequenceDiagram
-    participant UI as Cost Controls / future caller
+    participant UI as CoE credits / future caller
     participant Client as acquireCreditReport
     participant Generate as Generation flow
     participant V2 as Admins V2

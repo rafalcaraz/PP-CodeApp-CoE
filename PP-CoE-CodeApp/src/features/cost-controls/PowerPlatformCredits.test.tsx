@@ -10,12 +10,9 @@ import {
 import { PowerPlatformCredits } from "./PowerPlatformCredits";
 import { costControlsRoutes } from "./routes";
 
-const { acquire, graphRead } = vi.hoisted(() => ({ acquire: vi.fn(), graphRead: vi.fn() }));
+const { acquire } = vi.hoisted(() => ({ acquire: vi.fn() }));
 vi.mock("../../shared/credit-reports", async (original) => ({
   ...await original<typeof import("../../shared/credit-reports")>(), acquireCreditReport: acquire,
-}));
-vi.mock("./usageData", async (original) => ({
-  ...await original<typeof import("./usageData")>(), getDailyUsage: graphRead,
 }));
 vi.mock("recharts", async (original) => ({
   ...await original<typeof import("recharts")>(),
@@ -51,13 +48,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); clearCreditReports(); vi.unstubAllGlobals(); });
 
 describe("Power Platform credit usage", () => {
-  it("opens the new native route without triggering Graph/MAC or any report request", async () => {
+  it("opens the retained native route without automatically requesting a report", async () => {
     renderPage(true);
     expect(await screen.findByRole("heading", { name: "Power Platform credit usage" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Capture analysis" }));
     expect(screen.getByText("Power Platform preview")).toBeInTheDocument();
     expect(screen.getByText(/Start with a report/)).toBeInTheDocument();
-    expect(acquire).not.toHaveBeenCalled(); expect(graphRead).not.toHaveBeenCalled();
+    expect(acquire).not.toHaveBeenCalled();
   });
   it("requires exact confirmation before sequentially requesting both Daily report types", async () => {
     const first = await report(billing);
@@ -77,7 +74,6 @@ describe("Power Platform credit usage", () => {
     expect(await screen.findByRole("tab", { name: "Environment billing (loaded)" })).toHaveAttribute("aria-selected", "true");
     await screen.findByText(/Capacity-pack and pay-as-you-go values describe/);
     expect(getCreditReports()).toHaveLength(2);
-    expect(graphRead).not.toHaveBeenCalled();
   });
   it("does not submit the second report after a first failure and preserves the previous successful snapshot", async () => {
     replaceCreditReport(await report());
