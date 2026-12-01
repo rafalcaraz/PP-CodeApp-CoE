@@ -14,15 +14,6 @@ on:
       - '.github/workflows/**'
   pull_request:
     branches: [dev, main]
-    paths:
-      - 'PP-CoE-CodeApp/**'
-      - 'CostControls-CodeApp/**'
-      - 'packages/**'
-      - 'scripts/**'
-      - 'connectors/**'
-      - 'solution/**'
-      - 'code-apps.json'
-      - '.github/workflows/**'
   workflow_call:
     inputs:
       app:

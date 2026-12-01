@@ -153,6 +153,28 @@ After committing a meaningful chunk of work (a feature, a phase of tests, a refa
 
 ## Commands
 
+### Git integration and release branches
+
+- Start ordinary feature work from the latest `origin/dev`, not `main`.
+  New worktree sessions should select `dev` as their base. Existing worktrees
+  do not change base when the repository default changes: inspect the branch
+  ancestry and PR base before continuing them.
+- Push the feature branch and explicitly target its PR at `dev`.
+  Never push directly to `dev` or `main`.
+- `main` accepts release-promotion PRs from this repository's `dev` branch only.
+  Use a merge commit for `dev` -> `main` promotions, not squash/rebase, so the
+  shared integration history survives future promotions. Feature PRs into
+  `dev` may be squash-merged.
+- Both protected branches require passing app CI, CodeQL and branch-policy
+  checks. These run for every PR, including documentation-only PRs.
+  No additional reviewer is required for this solo-maintainer workflow.
+- Do not infer merge or release permission from permission to implement or
+  push. Releases require explicit authorization, run from `main`, and select
+  the app deliberately. Merging `main` does not publish to a tenant.
+- Automatic dev tenant deployment is separately gated and remains disabled
+  until its private settings, approved cloud fingerprints and environment
+  approval rules are configured.
+
 ### Publishing and releases: mandatory safety rules
 
 Read `solution/README.md` before publishing, packaging, exporting for another

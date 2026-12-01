@@ -284,14 +284,33 @@ npm run test:run       # Vitest, single CI run
 npm test               # Vitest in watch mode
 ```
 
-Use feature branches and PRs into `dev` for integration. Once verified in
-`ralop-prov`, promote `dev` to `main` through a PR. `main` is the stable release
-branch; releases are manual, and merges do not publish to production.
-Development deployment follows successful `dev` CI and remains disabled until
-the initial provisioning, baseline review and protected environment are configured.
-Creating/protecting the remote branches is a separate repository setup step.
+### Daily work and releases
 
-CI (lint + type-check + build + tests) runs on pushes and PRs to `dev` and `main` via
+| Stage | How to operate |
+|---|---|
+| Start work | Create a feature worktree from the latest `dev`, the repository default. Each session keeps its own feature branch. |
+| Integrate | Push the feature branch and open a PR with **base `dev`**. Merge after required checks pass; squash is fine here. |
+| Prepare a release | Verify the intended dev build and solution baselines, then open a **`dev` -> `main`** promotion PR. Use a merge commit, not squash/rebase. |
+| Publish | Manually dispatch the selected app's release workflow on **`main`**. CoE and CostControls have separate versioned managed ZIPs. |
+
+Both `dev` and `main` require PRs and passing CI, CodeQL and branch-policy
+checks; direct and force pushes are blocked, including for administrators.
+`main` only accepts promotion PRs from this repository's `dev` branch.
+No second reviewer is required, so the maintainer can merge their own PRs.
+
+Existing worktrees do not switch branches or bases when the default changes.
+For an older session, explicitly check its ancestry and set the PR base to
+`dev`; do not just rename its branch. The Copilot app may retain a selected
+base, so confirm **`dev`** when creating a session. Accept the reviewed
+`.github/github-app.yml` configuration in the app when prompted; it supplies
+agent guidance, not a hidden branch-switching script.
+
+`main` is approved release source, not an automatic production deployment.
+Automatic dev tenant deployment is separately gated and remains disabled until
+private settings, reviewed cloud fingerprints and the protected environment
+are configured. Worktrees isolate files, **not** the shared cloud apps.
+
+CI (lint + type-check + build + tests) runs on relevant pushes and every PR to `dev` and `main` via
 [`ppcoecodeapp-ci.yml`](.github/workflows/ppcoecodeapp-ci.yml); CodeQL runs on
 push/PR and weekly via
 [`ppcoecodeapp-codeql.yml`](.github/workflows/ppcoecodeapp-codeql.yml).

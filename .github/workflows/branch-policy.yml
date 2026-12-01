@@ -1,0 +1,30 @@
+name: Branch policy
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  branch-policy:
+    name: Branch promotion policy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require release promotion from this repository's dev branch
+        env:
+          TARGET_BRANCH: ${{ github.base_ref }}
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          node <<'JS'
+          const { TARGET_BRANCH, SOURCE_BRANCH, SOURCE_REPOSITORY, GITHUB_REPOSITORY } = process.env;
+          if (TARGET_BRANCH === "main" &&
+              (SOURCE_BRANCH !== "dev" || SOURCE_REPOSITORY !== GITHUB_REPOSITORY)) {
+            console.error("main only accepts release-promotion PRs from this repository's dev branch. Target ordinary feature PRs at dev.");
+            process.exit(1);
+          }
+          console.log("Branch promotion policy passed.");
+          JS

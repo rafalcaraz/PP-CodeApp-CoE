@@ -11,12 +11,6 @@ on:
       - '.github/workflows/ppcoecodeapp-codeql.yml'
   pull_request:
     branches: [dev, main]
-    paths:
-      - 'PP-CoE-CodeApp/**'
-      - 'CostControls-CodeApp/**'
-      - 'packages/**'
-      - 'scripts/**'
-      - '.github/workflows/ppcoecodeapp-codeql.yml'
   schedule:
     - cron: '0 6 * * 1'  # Every Monday at 6am UTC
 
