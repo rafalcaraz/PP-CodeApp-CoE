@@ -36,8 +36,8 @@ function fixture() {
   };
 }
 
-function xml({ refs, cds }) {
-  return `<ConnectionReferences>${JSON.stringify(refs)}</ConnectionReferences><CdsDependencies>${JSON.stringify(cds)}</CdsDependencies>`;
+function xml({ refs, cds, databases = {} }) {
+  return `<ConnectionReferences>${JSON.stringify(refs)}</ConnectionReferences><CdsDependencies>${JSON.stringify(cds)}</CdsDependencies><DatabaseReferences>${JSON.stringify(databases)}</DatabaseReferences>`;
 }
 
 test("accepts valid exported metadata despite export-generated runtime IDs", () => {
@@ -94,14 +94,29 @@ function fullFixture() {
   }
   return {
     config,
+    databases: config.databaseReferences,
     refs: toPacPublishConfig(resolved).connectionReferences,
     cds: {
       cdsdependencies: Object.values(resolved.connectionReferences)
         .filter((ref) => ref.xrmConnectionReferenceLogicalName)
-        .map((ref) => ({ logicalname: ref.xrmConnectionReferenceLogicalName, componenttype: 10156 })),
+        .map((ref) => ({ logicalname: ref.xrmConnectionReferenceLogicalName, componenttype: 10156 }))
+        .concat(Object.values(config.databaseReferences ?? {}).flatMap((database) =>
+          Object.values(database.dataSources ?? {}).map((source) => ({ logicalname: source.logicalName, componenttype: 1 })))),
     },
   };
 }
+
+test("requires every registered Dataverse table in both app metadata and solution dependencies", () => {
+  const f = fullFixture();
+  verifyCodeAppExport(xml(f), f.config);
+  const missingSource = structuredClone(f);
+  delete missingSource.databases["default.cds"].dataSources.savedconfigurations;
+  assert.throws(() => verifyCodeAppExport(xml(missingSource), f.config), /Dataverse data sources changed/);
+  const missingDependency = structuredClone(f);
+  missingDependency.cds.cdsdependencies = missingDependency.cds.cdsdependencies
+    .filter((dependency) => dependency.logicalname !== "msftcsa_savedconfiguration");
+  assert.throws(() => verifyCodeAppExport(xml(missingDependency), f.config), /Dataverse table dependency missing/);
+});
 
 test("reports all configured missing names and HTTP dependencies together", () => {
   const f = fullFixture();

@@ -1,3 +1,4 @@
+import "../../test/configurationStore";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { listAgentsPageMock } = vi.hoisted(() => ({
@@ -147,8 +148,8 @@ describe("resolveAgentCandidates", () => {
     );
   });
 
-  it("loads compatible saved visual agent queries as candidate filters", () => {
-    createSavedQuery({
+  it("loads compatible saved visual agent queries as candidate filters", async () => {
+    await createSavedQuery({
       name: "Custom agents",
       description: "",
       source: "builder",
@@ -173,7 +174,7 @@ describe("resolveAgentCandidates", () => {
       },
     });
 
-    expect(listSavedAgentCandidateQueries()).toEqual([
+    expect(await listSavedAgentCandidateQueries()).toEqual([
       expect.objectContaining({
         name: "Custom agents",
         filters: [

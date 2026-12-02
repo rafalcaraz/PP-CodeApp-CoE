@@ -81,11 +81,14 @@ function verifyStage(config, staged) {
   const cds = {
     cdsdependencies: Object.values(config.connectionReferences)
       .filter((ref) => ref.xrmConnectionReferenceLogicalName)
-      .map((ref) => ({ logicalname: ref.xrmConnectionReferenceLogicalName, componenttype: 10156 })),
+      .map((ref) => ({ logicalname: ref.xrmConnectionReferenceLogicalName, componenttype: 10156 }))
+      .concat(Object.values(config.databaseReferences ?? {}).flatMap((database) =>
+        Object.values(database.dataSources ?? {}).map((source) => ({ logicalname: source.logicalName, componenttype: 1 })))),
   };
   verifyCodeAppExport(
     `<ConnectionReferences>${JSON.stringify(staged.connectionReferences)}</ConnectionReferences>`
-    + `<CdsDependencies>${JSON.stringify(cds)}</CdsDependencies>`,
+    + `<CdsDependencies>${JSON.stringify(cds)}</CdsDependencies>`
+    + `<DatabaseReferences>${JSON.stringify(staged.databaseReferences ?? {})}</DatabaseReferences>`,
     config,
   );
 }

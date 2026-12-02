@@ -80,6 +80,7 @@
       </Addresses>
     </Publisher>
     <RootComponents>
+      <RootComponent type="1" schemaName="msftcsa_savedconfiguration" behavior="0" />
       <RootComponent type="29" id="{33b80a7f-176c-f111-a826-000d3a34206e}" behavior="0" />
       <RootComponent type="29" id="{3b58f70f-25e8-f111-84e9-7ced8d703e00}" behavior="0" />
       <RootComponent type="29" id="{78b5e751-d55e-f111-a826-000d3a34206e}" behavior="0" />

@@ -20,9 +20,31 @@ Dataverse, admin connectors, flows or admin-access gate.
 | **Other/Solution.xml** | Solution manifest (unique name, **version**, dependencies, root components) |
 | **Other/Customizations.xml** | Connection references, root component declarations |
 | **CanvasApps/\<appName\>.meta.xml** | Code App metadata stub for PP CoE Code App |
+| **Entities/msftcsa_SavedConfiguration/** | User-owned saved queries, dashboards and table views stored as versioned JSON |
 
 > Compiled Code App bundles are ignored. Packaging builds fresh assets and
 > rewrites package URIs in a private staging copy, never in tracked metadata.
+
+### Saved configuration table
+
+CoE includes one user/team-owned table, `msftcsa_savedconfiguration`
+(entity set `msftcsa_savedconfigurations`). Its six application columns are
+`msftcsa_name` (text, 200 characters), `msftcsa_kind` (text, 50),
+`msftcsa_configurationkey` (text, 200), `msftcsa_targettenant` (text, 36),
+`msftcsa_payload` (multiline text, 1,048,576) and `msftcsa_schemaversion`
+(positive whole number). Dataverse supplies the row ID, owner and timestamps.
+
+Configure the destination's app-user security role with user-level Create,
+Read, Write and Delete privileges on this table. Ownership and Dataverse
+security enforce access; the target-tenant column is a data partition, not
+an authorization boundary. Administrator validation does not establish that
+an ordinary user's role is configured correctly.
+
+Solutions transport the table schema, not users' configuration records.
+Saved items remain in the hosting Dataverse environment when browser data
+is cleared; moving to another environment requires a separate data
+migration or backup/restore. Existing browser-only items must be explicitly
+imported into the intended tenant before clearing their browser data.
 
 **CoE Assistant retirement (source changes only):** The deleted
 `msftcsa_PPCoEAgent` and its topics/knowledge components have been removed

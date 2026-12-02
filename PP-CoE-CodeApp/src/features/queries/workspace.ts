@@ -14,6 +14,7 @@ export interface WorkspaceDraft {
   advancedText: string;
   advancedSeed?: string;
   loadedId?: string;
+  loadedRevisionId?: string;
   columns?: string[];
   libraryOpen: boolean;
   search: string;
@@ -56,6 +57,7 @@ export function readWorkspace(): { draft: WorkspaceDraft; warning?: string } {
       typeof v.advancedText !== "string" ||
       typeof v.libraryOpen !== "boolean" || typeof v.search !== "string" || typeof v.favoritesOnly !== "boolean" ||
       (v.loadedId !== undefined && typeof v.loadedId !== "string") ||
+      (v.loadedRevisionId !== undefined && typeof v.loadedRevisionId !== "string") ||
       (v.advancedSeed !== undefined && typeof v.advancedSeed !== "string") ||
       (v.exportShape !== undefined && v.exportShape !== "raw" && v.exportShape !== "columns") ||
       (v.columns !== undefined && (!Array.isArray(v.columns) || !v.columns.every((c) => typeof c === "string")))) {

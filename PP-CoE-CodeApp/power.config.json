@@ -151,6 +151,10 @@
         "microsoftentraids": {
           "entitySetName": "aadusers",
           "logicalName": "aaduser"
+        },
+        "savedconfigurations": {
+          "entitySetName": "msftcsa_savedconfigurations",
+          "logicalName": "msftcsa_savedconfiguration"
         }
       },
       "environmentVariableName": ""

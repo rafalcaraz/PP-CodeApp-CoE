@@ -1,3 +1,4 @@
+import { createRecord } from "../../test/configurationStore";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter } from "react-router-dom";
@@ -13,10 +14,11 @@ vi.mock("../../components/UserChip", () => ({ UserChip: ({ id }: { id: string })
 vi.mock("../../components/EnvironmentPicker", () => ({ EnvironmentPicker: () => <span>Environment selector</span> }));
 import { QueriesView } from "./QueriesView";
 import { rememberExecution } from "./execution";
-import { createSavedQuery } from "../../data/savedQueries";
+import { createSavedQuery, getSavedQuery, listSavedQueries } from "../../data/savedQueries";
 import { buildClausesFromSpec, ResourceType, type QuerySpec } from "../../data/inventory";
 import { DEFAULT_SPEC, readWorkspace } from "./workspace";
 import type { Clause } from "../../generated/models/PowerPlatformforAdminsV2Model";
+import { configurationStore } from "../../shared/saved-configurations";
 const item = (name: string) => ({ name, type: ResourceType.CanvasApp, properties: { displayName: `App ${name}`, environmentId: "env", ownerId: "owner" } });
 const success = (items: unknown[], token?: string) => ({ ok: true, data: { items, skipToken: token, totalRecords: 1 } });
 const groupedSpec = (): QuerySpec => ({
@@ -32,9 +34,9 @@ const groupedSpec = (): QuerySpec => ({
 function saveGrouped(spec = groupedSpec()) {
   return createSavedQuery({ name: "Production risk", description: "", source: "builder", spec, clauses: buildClausesFromSpec(spec) });
 }
-function loadGrouped() {
+async function loadGrouped() {
   fireEvent.click(screen.getByRole("button", { name: /Show saved queries/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Production risk" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Production risk" }));
 }
 function pairedOrSpec(): QuerySpec {
   return {
@@ -199,23 +201,42 @@ describe("Queries investigation workspace", () => {
     expect(readWorkspace().draft.mode).toBe("advanced");
     await waitFor(() => expect(screen.getByText("Production")).toBeInTheDocument());
   });
-  it("supports saved identity, content update vs save-as-new, favorites and search", async () => {
-    const q = createSavedQuery({ name: "Original", description: "Example", source: "builder", spec: DEFAULT_SPEC, clauses: buildClausesFromSpec(DEFAULT_SPEC), pageSize: 50 });
+  it("rejects a stale draft after favoriting refreshes the saved library", async () => {
+    const q = await createSavedQuery({ name: "Original", description: "", source: "builder", spec: DEFAULT_SPEC, clauses: buildClausesFromSpec(DEFAULT_SPEC) });
     mount();
     fireEvent.click(screen.getByRole("button", { name: /Show saved queries/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Original" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Original" }));
+    fireEvent.change(screen.getByLabelText("Page size (1-500)"), { target: { value: "80" } });
+    const previous = await configurationStore.find("query", q.id);
+    const remoteSpec = { ...DEFAULT_SPEC, limit: 90 };
+    await configurationStore.save("query", q.id, q.name, {
+      ...q, spec: remoteSpec, pageSize: 90, clauses: buildClausesFromSpec(remoteSpec),
+    }, previous);
+    fireEvent.click(screen.getByRole("button", { name: "Favorite Original" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Unfavorite Original" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Update existing" }));
+    await screen.findByText(/changed after it was loaded/);
+    expect(screen.getByLabelText("Page size (1-500)")).toHaveValue(80);
+    expect((await getSavedQuery(q.id))?.pageSize).toBe(90);
+  });
+  it("supports saved identity, content update vs save-as-new, favorites and search", async () => {
+    const q = await createSavedQuery({ name: "Original", description: "Example", source: "builder", spec: DEFAULT_SPEC, clauses: buildClausesFromSpec(DEFAULT_SPEC), pageSize: 50 });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: /Show saved queries/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Original" }));
     fireEvent.change(screen.getByLabelText("Page size (1-500)"), { target: { value: "80" } });
     expect(screen.getByText("Original - unsaved changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Update existing" }));
-    expect(screen.getByText("Original - saved")).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("ppcoe.savedQueries.v1")!)[0]).toMatchObject({ id: q.id, pageSize: 80 });
+    await waitFor(() => expect(screen.getByText("Original - saved")).toBeInTheDocument());
+    expect(await getSavedQuery(q.id)).toMatchObject({ id: q.id, pageSize: 80 });
     fireEvent.click(screen.getByRole("button", { name: "Favorite Original" }));
-    expect(screen.getByRole("button", { name: "Unfavorite Original" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Unfavorite Original" })).toHaveAttribute("aria-pressed", "true"));
     fireEvent.click(screen.getByRole("button", { name: "Save as new" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Second" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(JSON.parse(localStorage.getItem("ppcoe.savedQueries.v1")!)).toHaveLength(2);
+    await waitFor(async () => expect(await listSavedQueries()).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("Search saved queries and templates"), { target: { value: "Second" } });
     expect(screen.queryByRole("button", { name: "Original" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Second" })).toBeInTheDocument();
@@ -225,9 +246,9 @@ describe("Queries investigation workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save query" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Cannot save" } });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Quota exceeded"); });
+    createRecord.mockRejectedValueOnce(new Error("Save denied"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(within(dialog).getByText(/Saved query was not changed: Quota exceeded/)).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByText(/Save denied/)).toBeInTheDocument());
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
   it("renders count/project output generically, without resource links or key collisions", async () => {
@@ -266,10 +287,10 @@ describe("Queries investigation workspace", () => {
   });
   it("drains and pairs connector-specific evidence before displaying or counting matches", async () => {
     const spec = { ...DEFAULT_SPEC, filters: [{ field: "__operation", op: "==" as const, value: "GetItems", connectorId: "shared_sharepointonline" }] };
-    createSavedQuery({ name: "Paired evidence", description: "", source: "builder", spec, clauses: buildClausesFromSpec(spec) });
+    await createSavedQuery({ name: "Paired evidence", description: "", source: "builder", spec, clauses: buildClausesFromSpec(spec) });
     mount();
     fireEvent.click(screen.getByRole("button", { name: /Show saved queries/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Paired evidence" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Paired evidence" }));
     const wrong = { ...item("wrong"), properties: { ...item("wrong").properties, powerPlatformConnectors: [
       { connectorId: "shared_sharepointonline", operations: [] },
       { connectorId: "shared_other", operations: [{ operationId: "GetItems" }] },
@@ -288,10 +309,10 @@ describe("Queries investigation workspace", () => {
   });
   it("never presents incomplete paired candidate scans as confirmed matches", async () => {
     const spec = { ...DEFAULT_SPEC, filters: [{ field: "__operation", op: "==" as const, value: "GetItems", connectorId: "shared_sharepointonline" }] };
-    createSavedQuery({ name: "Paired evidence", description: "", source: "builder", spec, clauses: buildClausesFromSpec(spec) });
+    await createSavedQuery({ name: "Paired evidence", description: "", source: "builder", spec, clauses: buildClausesFromSpec(spec) });
     mount();
     fireEvent.click(screen.getByRole("button", { name: /Show saved queries/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Paired evidence" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Paired evidence" }));
     runRawQuery.mockResolvedValueOnce(success([item("candidate")], "next")).mockResolvedValueOnce({ ok: false, error: "Scan interrupted" });
     fireEvent.click(screen.getByRole("button", { name: "Run query" }));
     await waitFor(() => expect(screen.getByText(/Paired evidence scan is incomplete/)).toBeInTheDocument());
@@ -299,14 +320,14 @@ describe("Queries investigation workspace", () => {
     expect(downloadCsv).not.toHaveBeenCalled();
   });
   it("ignores late responses after selecting a different saved query", async () => {
-    const q = createSavedQuery({ name: "Another query", description: "", source: "builder",
+    const q = await createSavedQuery({ name: "Another query", description: "", source: "builder",
       spec: { ...DEFAULT_SPEC, limit: 33 }, clauses: buildClausesFromSpec(DEFAULT_SPEC) });
     let resolve!: (value: ReturnType<typeof success>) => void;
     runRawQuery.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Run query" }));
     fireEvent.click(screen.getByRole("button", { name: /Show saved queries/ }));
-    fireEvent.click(screen.getByRole("button", { name: q.name }));
+    fireEvent.click(await screen.findByRole("button", { name: q.name }));
     await act(async () => { resolve(success([item("late")])); });
     expect(screen.queryByRole("link", { name: "App late" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Page size (1-500)")).toHaveValue(33);
@@ -333,7 +354,7 @@ describe("Queries investigation workspace", () => {
     const clipboard = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: clipboard } });
     const spec = groupedSpec();
-    saveGrouped(spec); mount(); loadGrouped();
+    await saveGrouped(spec); mount(); await loadGrouped();
     fireEvent.click(screen.getByRole("button", { name: "Copy clauses JSON" }));
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(1));
     const json = clipboard.mock.calls[0][0] as string;
@@ -353,18 +374,19 @@ describe("Queries investigation workspace", () => {
   it("roundtrips grouped saved queries through updates, reusable sharing, import and tab restoration", async () => {
     const clipboard = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: clipboard } });
-    const q = saveGrouped();
-    const first = mount(); loadGrouped();
+    const q = await saveGrouped();
+    const first = mount(); await loadGrouped();
     fireEvent.change(screen.getByLabelText("Condition 1 value"), { target: { value: "env-updated" } });
     fireEvent.click(screen.getByRole("button", { name: "Update existing" }));
-    const persisted = JSON.parse(localStorage.getItem("ppcoe.savedQueries.v1")!)[0];
+    await waitFor(() => expect(screen.getByText("Production risk - saved")).toBeInTheDocument());
+    const persisted = (await getSavedQuery(q.id))!;
     expect(persisted.id).toBe(q.id);
-    expect(persisted.spec.filters).toEqual([]);
-    expect(persisted.spec.conditions.children[0].filter.value).toBe("env-updated");
+    expect(persisted.spec!.filters).toEqual([]);
+    expect(JSON.stringify(persisted.spec!.conditions)).toContain("env-updated");
     fireEvent.click(screen.getByRole("button", { name: "Copy reusable query JSON" }));
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(1));
     const envelope = JSON.parse(clipboard.mock.calls[0][0]);
-    expect(envelope.spec.conditions).toEqual(persisted.spec.conditions);
+    expect(envelope.spec.conditions).toEqual(persisted.spec!.conditions);
     fireEvent.click(screen.getByRole("button", { name: "Import query JSON" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Reusable query or raw clauses JSON"), { target: { value: JSON.stringify(envelope) } });
@@ -372,7 +394,7 @@ describe("Queries investigation workspace", () => {
     expect(screen.queryByRole("button", { name: "Update existing" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Condition 1 value")).toHaveValue("env-updated");
     expect(screen.getByLabelText("Group 1 match")).toHaveTextContent("Match any (OR)");
-    expect(readWorkspace().draft.spec.conditions).toEqual(persisted.spec.conditions);
+    expect(readWorkspace().draft.spec.conditions).toEqual(persisted.spec!.conditions);
     first.unmount(); mount();
     expect(screen.getByLabelText("Condition 1 value")).toHaveValue("env-updated");
     expect(screen.getByLabelText("Group 1 match")).toHaveTextContent("Match any (OR)");
@@ -380,12 +402,13 @@ describe("Queries investigation workspace", () => {
     const newDialog = screen.getByRole("dialog");
     fireEvent.change(within(newDialog).getByLabelText("Name"), { target: { value: "Risk copy" } });
     fireEvent.click(within(newDialog).getByRole("button", { name: "Save" }));
-    const copies = JSON.parse(localStorage.getItem("ppcoe.savedQueries.v1")!);
+    await waitFor(async () => expect(await listSavedQueries()).toHaveLength(2));
+    const copies = await listSavedQueries();
     expect(copies).toHaveLength(2);
-    expect(copies.find((entry: { name: string }) => entry.name === "Risk copy").spec.conditions).toEqual(persisted.spec.conditions);
+    expect(copies.find((entry) => entry.name === "Risk copy")?.spec?.conditions).toEqual(persisted.spec!.conditions);
   });
-  it("rejects deeper imported groups without flattening or replacing the existing draft", () => {
-    saveGrouped(); mount(); loadGrouped();
+  it("rejects deeper imported groups without flattening or replacing the existing draft", async () => {
+    await saveGrouped(); mount(); await loadGrouped();
     const invalid = groupedSpec();
     invalid.conditions!.children.push({ kind: "group", operator: "all", children: [
       { kind: "group", operator: "any", children: [
@@ -416,7 +439,7 @@ describe("Queries investigation workspace", () => {
     expect(screen.getByRole("button", { name: "Run query" })).toBeDisabled();
   });
   it("keeps grouped execution immutable across pagination/export and makes operator changes stale", async () => {
-    saveGrouped(); mount(); loadGrouped();
+    await saveGrouped(); mount(); await loadGrouped();
     await runFirst("next");
     const executed = structuredClone(runRawQuery.mock.calls[0][0]);
     runRawQuery.mockResolvedValueOnce(success([item("two")], "more"));
@@ -435,7 +458,7 @@ describe("Queries investigation workspace", () => {
     expect(screen.getByRole("button", { name: "Export complete result" })).toBeDisabled();
   });
   it("ignores an old grouped response after changing the root operator", async () => {
-    saveGrouped(); mount(); loadGrouped();
+    await saveGrouped(); mount(); await loadGrouped();
     let resolve!: (value: ReturnType<typeof success>) => void;
     runRawQuery.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     fireEvent.click(screen.getByRole("button", { name: "Run query" }));
@@ -446,7 +469,7 @@ describe("Queries investigation workspace", () => {
     expect(screen.getByRole("button", { name: "Run query" })).toBeEnabled();
   });
   it("drains ordinary OR paired evidence branches and strips internal booleans from raw exports", async () => {
-    saveGrouped(pairedOrSpec()); mount(); loadGrouped();
+    await saveGrouped(pairedOrSpec()); mount(); await loadGrouped();
     const wrong = { ...item("wrong-pair"), properties: { ...item("wrong-pair").properties, powerPlatformConnectors: [
       { connectorId: "shared_sharepointonline", operations: [] },
       { connectorId: "shared_other", operations: [{ operationId: "GetItems" }] },
@@ -482,8 +505,8 @@ describe("Queries investigation workspace", () => {
     expect(downloadCsv.mock.calls[0][1]).not.toContain("wrong-pair");
   });
   it("reports missing grouped branch evidence without replacing previously useful results", async () => {
-    saveGrouped(pairedOrSpec()); mount(); await runFirst();
-    loadGrouped();
+    await saveGrouped(pairedOrSpec()); mount(); await runFirst();
+    await loadGrouped();
     runRawQuery.mockResolvedValueOnce(success([item("missing-evidence")]));
     fireEvent.click(screen.getByRole("button", { name: "Run query" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/Query failed:.*evidence/i));

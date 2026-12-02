@@ -1,152 +1,81 @@
-/**
- * Unit tests for the saved-queries localStorage CRUD layer.
- *
- * The persistence boundary is small, but it's load-bearing for the
- * Queries view, so we pin the sort, the source-discriminated `spec`
- * field, and the empty-name fallback.
- */
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import {
-  createSavedQuery,
-  deleteSavedQuery,
-  getSavedQuery,
-  listSavedQueries,
-  updateSavedQuery,
-  type SavedQueryInput,
-} from "./savedQueries";
+import { describe, it, expect } from "vitest";
+import { createRecord, listRecords, records } from "../test/configurationStore";
+import { createSavedQuery, deleteSavedQuery, getSavedQuery, listSavedQueries, updateSavedQuery, type SavedQueryInput } from "./savedQueries";
 import type { Clause } from "../generated/models/PowerPlatformforAdminsV2Model";
 import { ResourceType, type QuerySpec } from "./inventory";
+import { configurationStore } from "../shared/saved-configurations";
 
 function baseInput(overrides: Partial<SavedQueryInput> = {}): SavedQueryInput {
   return {
-    name: "All canvas apps",
-    description: "Every canvas app in the tenant",
-    source: "builder",
-    spec: {
-      resourceTypes: [ResourceType.CanvasApp],
-      filters: [],
-      orderField: "",
-      orderDirection: "desc",
-      limit: 500,
-    } as QuerySpec,
-    clauses: [{ $type: "where" } as unknown as Clause],
-    ...overrides,
+    name: "All canvas apps", description: "Every canvas app in the tenant", source: "builder",
+    spec: { resourceTypes: [ResourceType.CanvasApp], filters: [], orderField: "", orderDirection: "desc", limit: 500 } as QuerySpec,
+    clauses: [{ $type: "where" } as unknown as Clause], ...overrides,
   };
 }
-
-describe("saved queries CRUD", () => {
-  beforeEach(() => {
-    localStorage.clear();
+describe("saved query acknowledged Dataverse CRUD", () => {
+  it("starts empty and never automatically imports unscoped browser data", async () => {
+    localStorage.setItem("ppcoe.savedQueries.v1", '{"valuable":"unrecognized"}');
+    expect(await listSavedQueries()).toEqual([]);
+    expect(localStorage.getItem("ppcoe.savedQueries.v1")).toBe('{"valuable":"unrecognized"}');
+    expect(createRecord).not.toHaveBeenCalled();
   });
-
-  it("starts empty", () => {
-    expect(listSavedQueries()).toEqual([]);
+  it("creates and reads a verified row, trimming names and preserving query snapshots", async () => {
+    const query = await createSavedQuery(baseInput({ name: "  Hello  " }));
+    expect(query.id).toMatch(/^q_/);
+    expect(query.name).toBe("Hello");
+    expect(query.createdAt).toBeTruthy();
+    expect(await getSavedQuery(query.id)).toEqual(JSON.parse(JSON.stringify(query)));
+    expect(await listSavedQueries()).toHaveLength(1);
+    expect((await createSavedQuery(baseInput({ name: " " }))).name).toBe("Untitled query");
   });
-
-  it("creates a row and exposes it via list / get", () => {
-    const q = createSavedQuery(baseInput());
-    expect(q.id).toMatch(/^q_/);
-    expect(q.createdAt).toBeTruthy();
-    expect(q.updatedAt).toBeTruthy();
-    expect(listSavedQueries()).toHaveLength(1);
-    expect(getSavedQuery(q.id)).toEqual(q);
-  });
-
-  it("trims the name and falls back to 'Untitled query'", () => {
-    const named = createSavedQuery(baseInput({ name: "  Hello  " }));
-    expect(named.name).toBe("Hello");
-    const blank = createSavedQuery(baseInput({ name: "   " }));
-    expect(blank.name).toBe("Untitled query");
-  });
-
-  it("retains `spec` for builder source and drops it for raw source", () => {
-    const builder = createSavedQuery(baseInput({ source: "builder" }));
-    expect(builder.spec).toBeDefined();
-    const raw = createSavedQuery(baseInput({ source: "raw" }));
+  it("preserves source semantics and IDs on revision, without editing query favorites", async () => {
+    const query = await createSavedQuery(baseInput({ favorite: true }));
+    const spec = { ...query.spec!, limit: 200 };
+    const next = await updateSavedQuery(query.id, { spec, clauses: [{ $type: "count" } as Clause], pageSize: 200 });
+    expect(next).toMatchObject({ id: query.id, createdAt: query.createdAt, spec, pageSize: 200 });
+    expect((await getSavedQuery(query.id))?.favorite).toBe(true);
+    expect((await updateSavedQuery(query.id, { source: "raw" }))?.spec).toBeUndefined();
+    const raw = await createSavedQuery(baseInput({ source: "raw" }));
     expect(raw.spec).toBeUndefined();
   });
-
-  it("sorts list by `updatedAt` descending", async () => {
-    // We need millisecond-distinct timestamps for the sort to be
-    // observable; tiny awaits make the test deterministic without
-    // dragging in fake timers.
-    const a = createSavedQuery(baseInput({ name: "first" }));
-    await new Promise((r) => setTimeout(r, 5));
-    const b = createSavedQuery(baseInput({ name: "second" }));
-    await new Promise((r) => setTimeout(r, 5));
-    const updated = updateSavedQuery(a.id, { description: "tweaked" });
-    expect(updated).not.toBeNull();
-    const order = listSavedQueries().map((q) => q.id);
-    expect(order[0]).toBe(a.id); // a was updated last
-    expect(order[1]).toBe(b.id);
+  it("sorts by update time, preserves a blank patch name and handles unknown IDs", async () => {
+    const first = await createSavedQuery(baseInput({ name: "first" }));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await createSavedQuery(baseInput({ name: "second" }));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await updateSavedQuery(first.id, { name: " ", description: "Changed" }))?.name).toBe("first");
+    expect((await listSavedQueries()).map((q) => q.id)).toEqual([first.id, second.id]);
+    expect(await updateSavedQuery("unknown", { name: "No" })).toBeNull();
   });
-
-  it("updateSavedQuery returns null for unknown ids", () => {
-    expect(updateSavedQuery("nope", { name: "x" })).toBeNull();
+  it("deletes only the targeted configuration while preserving retained revisions", async () => {
+    const first = await createSavedQuery(baseInput());
+    const second = await createSavedQuery(baseInput());
+    await deleteSavedQuery(first.id);
+    expect((await listSavedQueries()).map((q) => q.id)).toEqual([second.id]);
+    expect(records.size).toBe(3);
   });
-
-  it("update preserves existing name when patch is empty/whitespace", () => {
-    const q = createSavedQuery(baseInput({ name: "Original" }));
-    const patched = updateSavedQuery(q.id, { name: "   " });
-    expect(patched?.name).toBe("Original");
+  it("keeps a loaded draft's revision fixed when the library refreshes", async () => {
+    const loaded = await createSavedQuery(baseInput());
+    const previous = await configurationStore.find("query", loaded.id);
+    await configurationStore.save("query", loaded.id, loaded.name,
+      { ...loaded, clauses: [{ $type: "count" }] }, previous);
+    await listSavedQueries();
+    await expect(updateSavedQuery(loaded.id, { clauses: loaded.clauses }, loaded.revisionId))
+      .rejects.toThrow("changed after it was loaded");
+    expect((await getSavedQuery(loaded.id))?.clauses).toEqual([{ $type: "count" }]);
   });
-
-  it("delete removes only the targeted row", () => {
-    const a = createSavedQuery(baseInput({ name: "a" }));
-    const b = createSavedQuery(baseInput({ name: "b" }));
-    deleteSavedQuery(a.id);
-    expect(listSavedQueries().map((q) => q.id)).toEqual([b.id]);
+  it("surfaces read/write failures and never treats failed reads as empty", async () => {
+    listRecords.mockRejectedValueOnce(new Error("Access denied"));
+    await expect(listSavedQueries()).rejects.toThrow("Access denied");
+    createRecord.mockRejectedValueOnce(new Error("Save denied"));
+    await expect(createSavedQuery(baseInput())).rejects.toThrow("Save denied");
   });
-
-  it("updates query content in place without changing identity, creation date or favorites", () => {
-    const q = createSavedQuery(baseInput({ favorite: true }));
-    const spec = { ...q.spec!, filters: [{ field: "properties.lastModifiedAt", op: "lastNdays" as const, value: "7" }] };
-    const next = updateSavedQuery(q.id, { spec, clauses: [{ $type: "count" } as Clause], pageSize: 200 });
-    expect(next?.id).toBe(q.id);
-    expect(next?.createdAt).toBe(q.createdAt);
-    expect(next?.spec).toEqual(spec);
-    expect(next?.pageSize).toBe(200);
-    expect(next?.favorite).toBe(true);
-    expect(listSavedQueries()).toHaveLength(1);
-    expect(updateSavedQuery(q.id, { source: "raw" })?.spec).toBeUndefined();
-  });
-});
-
-describe("saved query persistence failures", () => {
-  beforeEach(() => localStorage.clear());
-  afterEach(() => vi.restoreAllMocks());
-  it("surfaces write failures instead of reporting a created row", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Quota exceeded"); });
-    expect(() => createSavedQuery(baseInput())).toThrow("Quota exceeded");
-  });
-  it("never overwrites malformed legacy data on a failed create/update/delete", () => {
-    localStorage.setItem("ppcoe.savedQueries.v1", '{"valuable":"unrecognized"}');
-    expect(() => createSavedQuery(baseInput())).toThrow();
-    expect(() => deleteSavedQuery("q")).toThrow();
-    expect(localStorage.getItem("ppcoe.savedQueries.v1")).toBe('{"valuable":"unrecognized"}');
-  });
-  it("reads legacy v1 queries without requiring favorites", () => {
-    const q = createSavedQuery(baseInput());
-    const legacy = { ...q };
-    delete legacy.favorite;
-    localStorage.setItem("ppcoe.savedQueries.v1", JSON.stringify([legacy]));
-    expect(listSavedQueries()[0].id).toBe(q.id);
-    expect(listSavedQueries()[0].favorite).toBeUndefined();
-  });
-});
-
-describe("saved queries — corrupt storage", () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it("returns an empty list when the blob is non-JSON", () => {
-    localStorage.setItem("ppcoe.savedQueries.v1", "{not json");
-    expect(listSavedQueries()).toEqual([]);
-  });
-
-  it("returns an empty list when the blob is not an array", () => {
-    localStorage.setItem("ppcoe.savedQueries.v1", '{"foo":"bar"}');
-    expect(listSavedQueries()).toEqual([]);
+  it("does not clobber malformed or unsupported remote payloads", async () => {
+    const query = await createSavedQuery(baseInput());
+    const record = [...records.values()][0];
+    records.set(record.id, { ...record, schemaVersion: 999 });
+    await expect(listSavedQueries()).rejects.toThrow("unsupported");
+    expect(records.get(record.id)?.schemaVersion).toBe(999);
+    expect(query.id).toBeTruthy();
   });
 });

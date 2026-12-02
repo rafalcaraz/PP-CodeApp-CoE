@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   makeStyles,
   tokens,
@@ -170,6 +170,16 @@ export function DashboardDetail() {
   const [editMode, setEditMode] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingTile, setEditingTile] = useState<DashboardTile | null>(null);
+  const [writeError, setWriteError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const persist = async (action: () => Promise<void>) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try { await action(); setWriteError(""); } catch (cause) { setWriteError(String(cause)); }
+    finally { savingRef.current = false; setSaving(false); }
+  };
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [newTab, setNewTab] = useState<NewTabState>({ open: false, name: "" });
   const [renameState, setRenameState] = useState<RenameTabState>({
@@ -201,7 +211,8 @@ export function DashboardDetail() {
     let cancelled = false;
     (async () => {
       if (cancelled) return;
-      setDashboard(getDashboard(dashboardId));
+      try { const value = await getDashboard(dashboardId); if (!cancelled) setDashboard(value); }
+      catch (cause) { if (!cancelled) setWriteError(String(cause)); }
     })();
     return () => {
       cancelled = true;
@@ -222,9 +233,9 @@ export function DashboardDetail() {
     return tabs[0].id;
   }, [tabs, activeTabId]);
 
-  const refresh = () => {
+  const refresh = async () => {
     if (!dashboardId) return;
-    setDashboard(getDashboard(dashboardId));
+    setDashboard(await getDashboard(dashboardId));
   };
 
   const visibleTiles = useMemo(
@@ -239,13 +250,13 @@ export function DashboardDetail() {
   ));
   const showAppMatching = visibleTiles.some((tile) => tile.source === "credit-report" && tile.creditReport?.scope === "managed-apps");
   const hasAppTiles = !!dashboard?.tiles.some((tile) => tile.source === "credit-report" && tile.creditReport?.scope === "managed-apps");
-  const handleAddAppTab = () => {
+  const handleAddAppTab = () => void persist(async () => {
     if (!dashboardId || !dashboard) return;
     const layout = managedAppConsumptionLayout(newId("tab"));
-    const updated = updateDashboard(dashboardId, { tabs: [...dashboard.tabs ?? [], ...layout.tabs], tiles: [...dashboard.tiles, ...layout.tiles] });
+    const updated = await updateDashboard(dashboardId, { tabs: [...dashboard.tabs ?? [], ...layout.tabs], tiles: [...dashboard.tiles, ...layout.tiles] });
     setDashboard(updated);
     if (updated) setActiveTabId(layout.tabs[0].id);
-  };
+  });
 
   const openNewTile = () => {
     if (!currentTabId) return;
@@ -263,42 +274,42 @@ export function DashboardDetail() {
     setEditorOpen(true);
   };
 
-  const handleSaveTile = (tile: DashboardTile) => {
+  const handleSaveTile = (tile: DashboardTile) => void persist(async () => {
     if (!dashboardId) return;
     // Preserve the tile's tab when editing; new tiles already carry the
     // active tabId from newTileTemplate(currentTabId).
     const next: DashboardTile = tile.tabId
       ? tile
       : { ...tile, tabId: currentTabId ?? undefined };
-    upsertTile(dashboardId, next);
+    await upsertTile(dashboardId, next);
     setEditorOpen(false);
     setEditingTile(null);
-    refresh();
-  };
+    await refresh();
+  });
 
-  const handleDeleteTile = (tileId: string, title: string) => {
+  const handleDeleteTile = (tileId: string, title: string) => void persist(async () => {
     if (!dashboardId) return;
     if (!window.confirm(`Delete tile "${title}"?`)) return;
-    deleteTile(dashboardId, tileId);
-    refresh();
-  };
+    await deleteTile(dashboardId, tileId);
+    await refresh();
+  });
 
-  const handleDuplicateTile = (tile: DashboardTile) => {
+  const handleDuplicateTile = (tile: DashboardTile) => void persist(async () => {
     if (!dashboardId) return;
     const copy: DashboardTile = {
       ...tile,
       id: newId("t"),
       title: `${tile.title} (copy)`,
     };
-    upsertTile(dashboardId, copy);
-    refresh();
-  };
+    await upsertTile(dashboardId, copy);
+    await refresh();
+  });
 
-  const handleMoveTileToTab = (tileId: string, tabId: string) => {
+  const handleMoveTileToTab = (tileId: string, tabId: string) => void persist(async () => {
     if (!dashboardId) return;
-    moveTileToTab(dashboardId, tileId, tabId);
-    refresh();
-  };
+    await moveTileToTab(dashboardId, tileId, tabId);
+    await refresh();
+  });
 
   const onTabSelect = (_e: SelectTabEvent, data: SelectTabData) => {
     setActiveTabId(String(data.value));
@@ -307,23 +318,23 @@ export function DashboardDetail() {
   const openNewTabDialog = () =>
     setNewTab({ open: true, name: `Tab ${tabs.length + 1}` });
 
-  const handleCreateTab = () => {
+  const handleCreateTab = () => void persist(async () => {
     if (!dashboardId) return;
-    const created = addTab(dashboardId, newTab.name);
+    const created = await addTab(dashboardId, newTab.name);
     setNewTab({ open: false, name: "" });
-    refresh();
+    await refresh();
     if (created) setActiveTabId(created.id);
-  };
+  });
 
   const openRenameDialog = (tab: DashboardTab) =>
     setRenameState({ open: true, tabId: tab.id, name: tab.name });
 
-  const handleRenameTab = () => {
+  const handleRenameTab = () => void persist(async () => {
     if (!dashboardId || !renameState.tabId) return;
-    renameTab(dashboardId, renameState.tabId, renameState.name);
+    await renameTab(dashboardId, renameState.tabId, renameState.name);
     setRenameState({ open: false, tabId: null, name: "" });
-    refresh();
-  };
+    await refresh();
+  });
 
   const openDeleteDialog = (tab: DashboardTab) => {
     const tileCount = dashboard?.tiles.filter((t) => t.tabId === tab.id).length ?? 0;
@@ -335,9 +346,9 @@ export function DashboardDetail() {
     });
   };
 
-  const handleDeleteTab = () => {
+  const handleDeleteTab = () => void persist(async () => {
     if (!dashboardId || !deleteState.tabId) return;
-    deleteTab(dashboardId, deleteState.tabId, deleteState.mode);
+    await deleteTab(dashboardId, deleteState.tabId, deleteState.mode);
     // When the deleted tab IS the active tab, the self-repair effect will
     // re-select the first remaining tab on the next render.
     setDeleteState({
@@ -346,10 +357,10 @@ export function DashboardDetail() {
       mode: "moveTilesToFirstRemaining",
       tileCount: 0,
     });
-    refresh();
-  };
+    await refresh();
+  });
 
-  const handleMoveTab = (tabId: string, direction: -1 | 1) => {
+  const handleMoveTab = (tabId: string, direction: -1 | 1) => void persist(async () => {
     if (!dashboardId) return;
     const idx = tabs.findIndex((t) => t.id === tabId);
     if (idx < 0) return;
@@ -358,18 +369,18 @@ export function DashboardDetail() {
     const next = tabs.map((t) => t.id);
     next.splice(idx, 1);
     next.splice(target, 0, tabId);
-    reorderTabs(dashboardId, next);
-    refresh();
-  };
+    await reorderTabs(dashboardId, next);
+    await refresh();
+  });
 
   const gridClass = useMemo(() => styles.grid, [styles.grid]);
 
-  if (dashboard === undefined) return <LoadingPane label="Loading dashboard…" />;
+  if (dashboard === undefined) return writeError ? <ErrorPane title="Dashboard could not be loaded" message={writeError} /> : <LoadingPane label="Loading dashboard…" />;
   if (dashboard === null)
     return (
       <ErrorPane
         title="Dashboard not found"
-        message="This dashboard may have been deleted from local storage."
+        message="This dashboard may have been deleted or is not accessible to your account."
       />
     );
 
@@ -386,6 +397,8 @@ export function DashboardDetail() {
 
   return (
     <div className={styles.root}>
+      {writeError && <ErrorPane title="Configuration operation failed" message={writeError} />}
+      {saving && <Text role="status">Saving configuration…</Text>}
       <Breadcrumb size="medium">
         <BreadcrumbItem>
           <BreadcrumbButton onClick={() => navigate("/dashboards")}>
@@ -550,7 +563,7 @@ export function DashboardDetail() {
       )}
 
       {editingTile?.source === "credit-report" && editorOpen && <CreditReportTileEditor key={editingTile.id} tile={editingTile} source={creditDashboard.source}
-        onClose={() => { setEditorOpen(false); setEditingTile(null); }} onSave={handleSaveTile} />}
+        onClose={() => { setEditorOpen(false); setEditingTile(null); }} onSave={handleSaveTile} saving={saving} saveError={writeError} />}
       {editingTile && editingTile.source !== "credit-report" && (
         <TileEditorDialog
           managedAppsSource={managedAppsSource}
@@ -562,19 +575,22 @@ export function DashboardDetail() {
             setEditingTile(null);
           }}
           onSave={handleSaveTile}
+          saving={saving}
+          saveError={writeError}
         />
       )}
 
       <Dialog
         open={newTab.open}
         onOpenChange={(_e, data) =>
-          !data.open && setNewTab({ open: false, name: "" })
+          !data.open && !saving && setNewTab({ open: false, name: "" })
         }
       >
         <DialogSurface>
           <DialogBody>
             <DialogTitle>New tab</DialogTitle>
             <DialogContent>
+              {writeError && <Text role="alert">{writeError}</Text>}
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
                   Tab name
@@ -591,11 +607,12 @@ export function DashboardDetail() {
             <DialogActions>
               <Button
                 appearance="secondary"
+                disabled={saving}
                 onClick={() => setNewTab({ open: false, name: "" })}
               >
                 Cancel
               </Button>
-              <Button appearance="primary" onClick={handleCreateTab}>
+              <Button appearance="primary" disabled={saving} onClick={handleCreateTab}>
                 Create
               </Button>
             </DialogActions>
@@ -606,13 +623,14 @@ export function DashboardDetail() {
       <Dialog
         open={renameState.open}
         onOpenChange={(_e, data) =>
-          !data.open && setRenameState({ open: false, tabId: null, name: "" })
+          !data.open && !saving && setRenameState({ open: false, tabId: null, name: "" })
         }
       >
         <DialogSurface>
           <DialogBody>
             <DialogTitle>Rename tab</DialogTitle>
             <DialogContent>
+              {writeError && <Text role="alert">{writeError}</Text>}
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
                   Tab name
@@ -634,7 +652,7 @@ export function DashboardDetail() {
               >
                 Cancel
               </Button>
-              <Button appearance="primary" onClick={handleRenameTab}>
+              <Button appearance="primary" disabled={saving} onClick={handleRenameTab}>
                 Save
               </Button>
             </DialogActions>
@@ -645,7 +663,7 @@ export function DashboardDetail() {
       <Dialog
         open={deleteState.open}
         onOpenChange={(_e, data) =>
-          !data.open &&
+          !data.open && !saving &&
           setDeleteState({
             open: false,
             tabId: null,
@@ -658,6 +676,7 @@ export function DashboardDetail() {
           <DialogBody>
             <DialogTitle>Delete tab</DialogTitle>
             <DialogContent>
+              {writeError && <Text role="alert">{writeError}</Text>}
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 <Text>
                   {deleteState.tileCount === 0 ? (
@@ -703,7 +722,7 @@ export function DashboardDetail() {
               >
                 Cancel
               </Button>
-              <Button appearance="primary" onClick={handleDeleteTab}>
+              <Button appearance="primary" disabled={saving} onClick={handleDeleteTab}>
                 Delete tab
               </Button>
             </DialogActions>

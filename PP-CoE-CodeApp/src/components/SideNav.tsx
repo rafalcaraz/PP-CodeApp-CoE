@@ -277,7 +277,10 @@ const POST_ZONES_SECTIONS: NavSection[] = [
   },
   {
     key: "settings",
-    items: [{ key: "settings", label: "Settings", icon: <SettingsRegular />, path: "/settings" }],
+    items: [
+      { key: "configuration", label: "Configuration", icon: <SettingsRegular />, path: "/configuration" },
+      { key: "settings", label: "Settings", icon: <SettingsRegular />, path: "/settings" },
+    ],
   },
 ];
 

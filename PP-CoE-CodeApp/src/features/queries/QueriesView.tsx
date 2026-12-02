@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface,
   DialogTitle, Dropdown, Field, Input, Option, Spinner, Tab, TabList, Text, Textarea,
@@ -47,12 +48,15 @@ const useStyles = makeStyles({
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
 export function QueriesView() {
+  const loadId = new URLSearchParams(useLocation().search).get("load");
   const styles = useStyles();
   const { catalog } = useConnectorCatalog();
   const [restored] = useState(readWorkspace);
   const [draft, setDraft] = useState<WorkspaceDraft>(restored.draft);
   const draftRef = useRef(draft);
-  const [saved, setSaved] = useState(listSavedQueries);
+  const [saved, setSaved] = useState<SavedQuery[]>([]);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState(() => restored.warning || getSavedQueriesStorageError());
   const [notice, setNotice] = useState("");
   const [execution, setExecution] = useState<Execution | undefined>(recallExecution);
@@ -70,6 +74,24 @@ export function QueriesView() {
   const [deleteTarget, setDeleteTarget] = useState<SavedQuery>();
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
+  useEffect(() => {
+    let active = true;
+    listSavedQueries().then((items) => {
+      if (!active) return;
+      setSaved(items);
+      const query = loadId ? items.find((item) => item.id === loadId) : undefined;
+      if (query) {
+        const next: WorkspaceDraft = { ...draftRef.current, loadedId: query.id, loadedRevisionId: query.revisionId,
+          spec: query.source === "builder" && query.spec ? query.spec : { ...draftRef.current.spec, limit: query.pageSize ?? 100 },
+          mode: query.source === "builder" && query.spec ? "basic" : "advanced",
+          advancedText: query.source === "raw" ? JSON.stringify(query.clauses, null, 2) : "", advancedSeed: undefined };
+        draftRef.current = next;
+        setDraft(next);
+      }
+    })
+      .catch((cause) => { if (active) setError(`Saved queries could not be loaded: ${message(cause)}`); });
+    return () => { active = false; };
+  }, [loadId]);
   useEffect(() => () => { generation.current++; }, []);
   const reportError = useCallback((value: string) => setError(value), [setError]);
   const commitExecution = (value: Execution) => { executionRef.current = value; setExecution(value); rememberExecution(value); };
@@ -113,10 +135,14 @@ export function QueriesView() {
   const search = draft.search.toLowerCase();
   const filteredSaved = saved.filter((q) => (!draft.favoritesOnly || q.favorite) && `${q.name} ${q.description}`.toLowerCase().includes(search))
     .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));
-  const refreshSaved = () => setSaved(listSavedQueries());
-  const persist = (action: () => void) => {
-    try { action(); refreshSaved(); return true; }
+  const refreshSaved = async () => setSaved(await listSavedQueries());
+  const persist = async (action: () => Promise<unknown>) => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    try { await action(); await refreshSaved(); setError(""); return true; }
     catch (e) { setError(`Saved query was not changed: ${message(e)}`); return false; }
+    finally { savingRef.current = false; setSaving(false); }
   };
   const input = (): SavedQueryInput => ({
     name: saveName, description: saveDescription, source: draft.mode === "basic" ? "builder" : "raw",
@@ -125,7 +151,7 @@ export function QueriesView() {
   const applySaved = (q: SavedQuery) => {
     changeDraft({
       spec: q.source === "builder" && q.spec ? q.spec : { ...draft.spec, limit: q.pageSize ?? 100 },
-      mode: q.source === "builder" && q.spec ? "basic" : "advanced", loadedId: q.id,
+      mode: q.source === "builder" && q.spec ? "basic" : "advanced", loadedId: q.id, loadedRevisionId: q.revisionId,
       advancedText: q.source === "raw" ? JSON.stringify(q.clauses, null, 2) : "", advancedSeed: undefined, columns: undefined,
     });
     setNotice(`Loaded ${q.name}. Run to refresh results.`);
@@ -270,7 +296,7 @@ export function QueriesView() {
             <div className={styles.libraryLabel}><Button appearance="subtle" onClick={() => applySaved(q)}>{q.name}</Button><Text className={styles.muted}>{q.description}</Text></div>
             <Badge appearance="outline">{q.source === "builder" ? "Basic" : "Advanced"}</Badge>
             <Button size="small" aria-label={`${q.favorite ? "Unfavorite" : "Favorite"} ${q.name}`} aria-pressed={!!q.favorite}
-              onClick={() => persist(() => { if (!updateSavedQuery(q.id, { favorite: !q.favorite })) throw new Error("Query no longer exists."); })}>{q.favorite ? "Unfavorite" : "Favorite"}</Button>
+              disabled={saving} onClick={() => void persist(async () => { if (!await updateSavedQuery(q.id, { favorite: !q.favorite })) throw new Error("Query no longer exists."); })}>{q.favorite ? "Unfavorite" : "Favorite"}</Button>
             <Button size="small" onClick={() => setRenameTarget({ ...q })}>Edit name</Button>
             <Button size="small" onClick={() => setDeleteTarget(q)}>Delete</Button>
           </div>)}
@@ -325,10 +351,11 @@ export function QueriesView() {
       {!!validation.length && <div role="alert" className={styles.error}>{validation.map((v, i) => <div key={i}>{v}</div>)}</div>}
       <div className={styles.row}>
         <Button appearance="primary" icon={<PlayRegular />} disabled={!!busy || !!validation.length || !clauses.length} onClick={() => void run()}>{busy === "run" ? "Running..." : "Run query"}</Button>
-        {loaded && <Button icon={<SaveRegular />} disabled={!!validation.length || !dirty} onClick={() => {
-          if (persist(() => {
-            const updated = updateSavedQuery(loaded.id, { ...input(), name: loaded.name, description: loaded.description });
+        {loaded && <Button icon={<SaveRegular />} disabled={saving || !!validation.length || !dirty} onClick={async () => {
+          if (await persist(async () => {
+            const updated = await updateSavedQuery(loaded.id, { ...input(), name: loaded.name, description: loaded.description }, draft.loadedRevisionId ?? "");
             if (!updated) throw new Error("The loaded query no longer exists. Use Save as new.");
+            changeDraft({ loadedRevisionId: updated.revisionId }, false);
           })) setNotice(`Updated ${loaded.name}.`);
         }}>Update existing</Button>}
         <Button icon={<SaveRegular />} disabled={!!validation.length || !clauses.length} onClick={() => {
@@ -386,13 +413,13 @@ export function QueriesView() {
         <DialogContent><div className={styles.section}>
           <Field label="Name"><Input value={saveName} onChange={(_e, d) => setSaveName(d.value)} /></Field>
           <Field label="Description (optional)"><Textarea value={saveDescription} onChange={(_e, d) => setSaveDescription(d.value)} /></Field>
-          <Text className={styles.muted}>Stored in this browser. Relative builder dates re-evaluate in Queries and dashboard tiles.</Text>
+          <Text className={styles.muted}>Saved in Dataverse. Relative builder dates re-evaluate in Queries and dashboard tiles.</Text>
           {error && <Text role="alert" className={styles.error}>{error}</Text>}
         </div></DialogContent>
-        <DialogActions><Button onClick={() => setSaveOpen(false)}>Cancel</Button><Button appearance="primary" disabled={!saveName.trim() || !!validation.length} onClick={() => {
+        <DialogActions><Button disabled={saving} onClick={() => setSaveOpen(false)}>Cancel</Button><Button appearance="primary" disabled={saving || !saveName.trim() || !!validation.length} onClick={async () => {
           let created: SavedQuery | undefined;
-          if (persist(() => { created = createSavedQuery(input()); }) && created) {
-            changeDraft({ loadedId: created.id }, false); setSaveOpen(false); setNotice(`Saved ${created.name}.`);
+          if (await persist(async () => { created = await createSavedQuery(input()); }) && created) {
+            changeDraft({ loadedId: created.id, loadedRevisionId: created.revisionId }, false); setSaveOpen(false); setNotice(`Saved ${created.name}.`);
           }
         }}>Save</Button></DialogActions>
       </DialogBody></DialogSurface>
@@ -404,19 +431,19 @@ export function QueriesView() {
           <Field label="Description"><Textarea value={renameTarget?.description ?? ""} onChange={(_e, d) => setRenameTarget((q) => q ? { ...q, description: d.value } : q)} /></Field>
           {error && <Text role="alert" className={styles.error}>{error}</Text>}
         </div></DialogContent>
-        <DialogActions><Button onClick={() => setRenameTarget(undefined)}>Cancel</Button><Button appearance="primary" disabled={!renameTarget?.name.trim()} onClick={() => {
-          if (renameTarget && persist(() => {
-            if (!updateSavedQuery(renameTarget.id, { name: renameTarget.name, description: renameTarget.description })) throw new Error("Query no longer exists.");
+        <DialogActions><Button disabled={saving} onClick={() => setRenameTarget(undefined)}>Cancel</Button><Button appearance="primary" disabled={saving || !renameTarget?.name.trim()} onClick={async () => {
+          if (renameTarget && await persist(async () => {
+            if (!await updateSavedQuery(renameTarget.id, { name: renameTarget.name, description: renameTarget.description }, renameTarget.revisionId ?? "")) throw new Error("Query no longer exists.");
           })) setRenameTarget(undefined);
         }}>Save details</Button></DialogActions>
       </DialogBody></DialogSurface>
     </Dialog>
     <Dialog open={!!deleteTarget} onOpenChange={(_e, d) => { if (!d.open) setDeleteTarget(undefined); }}>
       <DialogSurface><DialogBody><DialogTitle>Delete saved query?</DialogTitle>
-        <DialogContent>{deleteTarget?.name} will be removed from this browser. Existing dashboard tiles keep their own query snapshot.
+        <DialogContent>{deleteTarget?.name} will be removed from saved configurations. Existing dashboard tiles keep their own query snapshot.
           {error && <Text role="alert" className={styles.error}>{error}</Text>}</DialogContent>
-        <DialogActions><Button onClick={() => setDeleteTarget(undefined)}>Cancel</Button><Button appearance="primary" onClick={() => {
-          if (deleteTarget && persist(() => deleteSavedQuery(deleteTarget.id))) {
+        <DialogActions><Button disabled={saving} onClick={() => setDeleteTarget(undefined)}>Cancel</Button><Button appearance="primary" disabled={saving} onClick={async () => {
+          if (deleteTarget && await persist(() => deleteSavedQuery(deleteTarget.id, deleteTarget.revisionId ?? ""))) {
             if (draft.loadedId === deleteTarget.id) changeDraft({ loadedId: undefined }, false);
             setDeleteTarget(undefined);
           }

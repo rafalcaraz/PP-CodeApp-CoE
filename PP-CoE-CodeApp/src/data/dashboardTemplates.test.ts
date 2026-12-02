@@ -1,3 +1,4 @@
+import "../test/configurationStore";
 /**
  * Tests for the Copilot Studio Estate template's multi-tab layout.
  * The template controls the public template-creation flow, so we pin its
@@ -11,7 +12,7 @@ import type { EstateManagedApp } from "./dashboardManagedAppSource";
 import { createDashboardFromTemplate, getDashboard } from "./dashboards";
 
 describe("Consumption & Value template", () => {
-  it("creates a persistent reporting canvas with app-scoped tiles, fresh IDs and distinct funding semantics", () => {
+  it("creates a persistent reporting canvas with app-scoped tiles, fresh IDs and distinct funding semantics", async () => {
     const template = getDashboardTemplate("consumption-value")!;
     const layout = template.buildLayout!();
     expect(layout.tabs.map((tab) => tab.name)).toEqual(["Overview", "Nonbilled consumption", "Billed consumption", "Agent families", "App build costs", "Funding"]);
@@ -24,8 +25,8 @@ describe("Consumption & Value template", () => {
       expect(layout.tabs.some((tab) => tab.id === tile.tabId)).toBe(true);
       expect(tile.creditReport?.reportName).toBe(tile.tabId === "consumption-funding" ? "BillingDetailsPerEnvironment" : "FeatureDetailsPerResource");
     }
-    const dashboard = createDashboardFromTemplate(template.name, template.description, layout);
-    expect(getDashboard(dashboard.id)?.tiles).toEqual(layout.tiles);
+    const dashboard = await createDashboardFromTemplate(template.name, template.description, layout);
+    expect((await getDashboard(dashboard.id))?.tiles).toEqual(layout.tiles);
     expect(template.build().every((tile) => !tile.tabId)).toBe(true);
   });
 });
