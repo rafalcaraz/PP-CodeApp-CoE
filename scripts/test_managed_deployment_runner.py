@@ -2,14 +2,115 @@
 
 import copy
 import hashlib
+import json
 import os
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import managed_deployment as runner
 from test_release_management import package
+
+
+class InstalledRegistrationTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.app = {"appRoot": "app", "managedSolutionRoot": "managed", "solutionName": "Fixture"}
+        (self.root / "app").mkdir()
+        (self.root / "managed" / "CanvasApps").mkdir(parents=True)
+        (self.root / "managed" / "CanvasApps" / "fixture.meta.xml").write_text("<CanvasApp/>", "utf-8")
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts" / "verify-code-app-export.mjs").write_bytes(
+            Path(__file__).with_name("verify-code-app-export.mjs").read_bytes(),
+        )
+        self.databases = {"default.cds": {"dataSources": {"savedconfigurations": {
+            "entitySetName": "contoso_savedconfigurations", "logicalName": "contoso_savedconfiguration",
+        }}}}
+        references = {"admin": {
+            "id": "/providers/Microsoft.PowerApps/apis/shared_powerplatformadminv2",
+            "xrmConnectionReferenceLogicalName": "contoso_Admin", "dataSources": ["admin"],
+        }}
+        self.config = {"connectionReferences": references, "databaseReferences": self.databases}
+        (self.root / "app" / "power.config.json").write_text(json.dumps(self.config), "utf-8")
+        self.target = {
+            "organizationId": "00000000-0000-0000-0000-000000000001",
+            "environmentId": "00000000-0000-0000-0000-000000000002",
+            "apps": {"coe": {
+                "appId": "00000000-0000-0000-0000-000000000003",
+                "settings": {"ConnectionReferences": [{
+                    "LogicalName": "contoso_Admin", "ConnectionId": "existing-admin",
+                    "ConnectorId": references["admin"]["id"],
+                }]},
+            }},
+        }
+        self.rows = {
+            "organization": {"organizationid": self.target["organizationId"]},
+            "canvasapp": {
+                "canvasappid": self.target["apps"]["coe"]["appId"],
+                "appopenuri": "https://apps.example.invalid/" + self.target["environmentId"],
+                "connectionreferences": json.dumps(references),
+                "cdsdependencies": json.dumps({"cdsdependencies": [
+                    {"logicalname": "contoso_Admin", "componenttype": 10156},
+                    {"logicalname": "contoso_savedconfiguration", "componenttype": 1},
+                ]}),
+                "databasereferences": json.dumps(self.databases),
+            },
+            "solution": {
+                "solutionid": "00000000-0000-0000-0000-000000000004",
+                "version": "1.0.0.1", "ismanaged": True,
+            },
+            "connectionreference": {
+                "connectionid": "existing-admin", "connectorid": references["admin"]["id"],
+            },
+        }
+        self.client = SimpleNamespace(records=SimpleNamespace(list=self.records))
+        for name, value in (("ROOT", self.root), ("registry", lambda: {"coe": self.app})):
+            patcher = patch.object(runner, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def records(self, entity, select, **_kwargs):
+        if entity == "solutioncomponent":
+            return []
+        return [{field: value for field, value in self.rows[entity].items() if field in select}]
+
+    def imported(self):
+        before = runner.snapshot(self.client, self.target)
+        self.rows["solution"]["version"] = "1.0.0.2"
+        return before, runner.snapshot(self.client, self.target)
+
+    def test_installed_database_metadata_reaches_the_real_export_verifier(self):
+        before, after = self.imported()
+        runner.verify_after(before, after, "coe", "1.0.0.2", self.root)
+
+    def test_missing_or_changed_installed_table_registration_is_still_rejected(self):
+        for databases in (None, {}, {"default.cds": {"dataSources": {}}}):
+            with self.subTest(databases=databases):
+                before, after = self.imported()
+                after["apps"]["coe"]["registration"]["databasereferences"] = (
+                    json.dumps(databases) if databases is not None else None
+                )
+                with self.assertRaisesRegex(RuntimeError, "Installed registration contract failed"):
+                    runner.verify_after(before, after, "coe", "1.0.0.2", self.root)
+
+    def test_installed_table_dependency_is_not_synthesized_from_expected_configuration(self):
+        before, after = self.imported()
+        after["apps"]["coe"]["registration"]["cdsdependencies"] = json.dumps({
+            "cdsdependencies": [{"logicalname": "contoso_Admin", "componenttype": 10156}],
+        })
+        with self.assertRaisesRegex(RuntimeError, "Dataverse table dependency missing"):
+            runner.verify_after(before, after, "coe", "1.0.0.2", self.root)
+
+    def test_app_without_dataverse_allows_null_database_metadata(self):
+        self.config["databaseReferences"] = {}
+        (self.root / "app" / "power.config.json").write_text(json.dumps(self.config), "utf-8")
+        self.rows["canvasapp"]["databasereferences"] = None
+        before, after = self.imported()
+        runner.verify_after(before, after, "coe", "1.0.0.2", self.root)
 
 
 class GuardTests(unittest.TestCase):

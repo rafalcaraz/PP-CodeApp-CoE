@@ -97,6 +97,9 @@ both installed applications, rejects concurrent destination changes, and imports
 with stage-and-upgrade. Post-import checks cover app identities, installed
 version, logical references, HTTP dependencies, flow invokers/activation,
 unchanged destination bindings, OAuth record identities and the unrelated app.
+Installed registration checks read the app's actual Dataverse database references
+and require its registered tables and solution dependencies; expected configuration
+is not substituted for missing installed metadata.
 GitHub Deployments records (`validation-<app>`) retain successful input
 fingerprints independently, so partial failures do not redeploy an unchanged
 successful app. Documentation/test-only changes are excluded from fingerprints.
