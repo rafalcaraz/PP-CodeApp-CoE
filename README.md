@@ -73,6 +73,7 @@ paginated list and a rich detail page:
 
 Every **detail page** gives you the full picture in one place:
 
+- **Copyable identifiers** — the primary record ID sits beneath its name, with one-click copy icons for IDs and schema names in the Identifiers section. If clipboard access is blocked by the browser or player, the value stays selectable for manual copying.
 - **Owner resolution** done right — owner/creator GUIDs are resolved against Entra ID, and the app correctly distinguishes a *deleted user* from a *guest*, a *service principal / Enterprise Application*, or a *managed identity*. (An `aaduser` miss is **not** "deleted user" — and the app knows the difference.)
 - **Portal actions bar** — context-aware deep links that jump you straight to the Power Apps maker, Power Automate maker, Copilot Studio, or the Power Platform Admin Center for *this exact* resource.
 - **Connectors used**, with premium flagging.

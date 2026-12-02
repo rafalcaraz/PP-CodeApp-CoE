@@ -101,6 +101,8 @@ describe("AppDetail smoke", () => {
       expect(screen.getAllByText("Onboarding App").length).toBeGreaterThan(0);
     });
     expect(getApp).toHaveBeenCalledWith("app-1", undefined);
+    expect(screen.getByText("App ID:")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy App ID" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Managed app properties" })).not.toBeInTheDocument();
   });
 

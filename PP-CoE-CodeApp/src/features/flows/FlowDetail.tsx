@@ -28,6 +28,7 @@ import {
   resourceTypeToEntityKind,
 } from "../../components/PortalActions";
 import { UsageCard } from "../../components/UsageCard";
+import { CopyableIdentifier } from "../../shared/ui/CopyableIdentifier";
 import {
   DateWithRelative,
   IdentifiersAccordion,
@@ -193,6 +194,7 @@ function ReadyView({
         <Text size={700} weight="semibold">
           {row.displayName || row.id}
         </Text>
+        <CopyableIdentifier label="Flow ID" value={row.id} showLabel />
         <div className={styles.badgeRow}>
           <Badge appearance="filled" color="brand">
             {shortResourceType(row.type)}

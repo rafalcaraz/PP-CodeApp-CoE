@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Button, Text, makeStyles, tokens } from "@fluentui/react-components";
+import { Button, Text, Tooltip, makeStyles, tokens } from "@fluentui/react-components";
 import { CheckmarkRegular, CopyRegular } from "@fluentui/react-icons";
 import { formatApiError } from "./schema";
 
 const useStyles = makeStyles({
-  root: { display: "flex", flexDirection: "column", alignItems: "start", gap: tokens.spacingVerticalXS },
+  root: { display: "flex", flexDirection: "column", alignItems: "start", gap: tokens.spacingVerticalXS, minWidth: 0, maxWidth: "100%" },
   error: { color: tokens.colorStatusDangerForeground1 },
 });
 
-export function CopyTextButton({ text, label }: { text: string; label: string }) {
+export function CopyTextButton({ text, label, iconOnly = false }: { text: string; label: string; iconOnly?: boolean }) {
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; error?: string } | null>(null);
@@ -29,12 +29,14 @@ export function CopyTextButton({ text, label }: { text: string; label: string })
     }
   }
 
-  return <div className={styles.root}>
-    <Button size="small" appearance="subtle" aria-label={label} disabled={busy || !text}
+  const button = <Button size="small" appearance="subtle" aria-label={label} disabled={busy || !text}
       icon={copied ? <CheckmarkRegular /> : <CopyRegular />} onClick={() => void copy()}>
-      {copied ? "Copied" : label}
-    </Button>
+      {iconOnly ? undefined : copied ? "Copied" : label}
+    </Button>;
+
+  return <span className={styles.root}>
+    {iconOnly ? <Tooltip content={copied ? "Copied" : label} relationship="description">{button}</Tooltip> : button}
     {copied && <Text size={200} role="status">Copied to clipboard.</Text>}
     {current?.error && <Text size={200} className={styles.error} role="alert">{current.error}</Text>}
-  </div>;
+  </span>;
 }

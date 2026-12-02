@@ -60,6 +60,7 @@ import { EmptyPane, ErrorPane, LoadingPane } from "../../components/Status";
 import { PortalActionsBar } from "../../components/PortalActions";
 import { RawJsonAccordion } from "../../components/RawJsonAccordion";
 import { EnvironmentEntitlementCard } from "../../components/EnvironmentEntitlementCard";
+import { CopyableIdentifier } from "../../shared/ui/CopyableIdentifier";
 import {
   DateWithRelative,
   IdentifiersAccordion,
@@ -470,6 +471,7 @@ function ReadyView({
         <Text size={700} weight="semibold">
           {row.displayName || row.id}
         </Text>
+        <CopyableIdentifier label="Environment ID" value={row.id} showLabel />
         <div className={styles.badgeRow}>
           {row.environmentType && (
             <Badge appearance="filled" color="brand">
@@ -935,7 +937,7 @@ function AdminDetailsBody({ details }: { details: EnvironmentAdminDetails }) {
         <Meta label="Azure region">{d.azureRegion || "—"}</Meta>
         <Meta label="Geo">{d.geo || "—"}</Meta>
         <Meta label="Dataverse ID">
-          {d.dataverseId ? <span className={styles.mono}>{d.dataverseId}</span> : "—"}
+          {d.dataverseId ? <CopyableIdentifier label="Dataverse ID" value={d.dataverseId} /> : "—"}
         </Meta>
         <Meta label="Deleted on">
           <DateWithRelative value={d.deletedDateTime ?? ""} />
