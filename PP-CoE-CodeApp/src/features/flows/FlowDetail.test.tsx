@@ -68,6 +68,8 @@ describe("FlowDetail smoke", () => {
       expect(screen.getAllByText("Weekly Reminder").length).toBeGreaterThan(0);
     });
     expect(getFlow).toHaveBeenCalledWith("flow-1", undefined);
+    expect(screen.getByText("Flow ID:")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy Flow ID" })).toBeVisible();
   });
 
   it("renders a human-readable trigger summary for Recurrence flows", async () => {

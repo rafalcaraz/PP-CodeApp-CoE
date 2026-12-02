@@ -19,6 +19,7 @@ import {
 } from "@fluentui/react-components";
 import { Meta } from "./Meta";
 import { useDetailStyles } from "./useDetailStyles";
+import { CopyableIdentifier } from "../../shared/ui/CopyableIdentifier";
 
 const useStyles = makeStyles({
   wrapper: {
@@ -28,7 +29,7 @@ const useStyles = makeStyles({
   },
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))",
     gap: tokens.spacingHorizontalL,
     rowGap: tokens.spacingVerticalM,
     padding: tokens.spacingHorizontalM,
@@ -66,9 +67,11 @@ export function IdentifiersAccordion({
             <div className={styles.grid}>
               {visible.map((it) => (
                 <Meta key={it.label} label={it.label}>
-                  <span className={detail.mono}>
-                    {it.value === "" || it.value == null ? "—" : it.value}
-                  </span>
+                  {typeof it.value === "string" || typeof it.value === "number" ? (
+                    <CopyableIdentifier label={it.label} value={String(it.value)} />
+                  ) : (
+                    <span className={detail.mono}>{it.value}</span>
+                  )}
                 </Meta>
               ))}
             </div>

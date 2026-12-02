@@ -35,6 +35,7 @@ import {
   useDetailStyles,
 } from "../../components/detail";
 import { useFeatureFlag } from "../../featureFlags";
+import { CopyableIdentifier } from "../../shared/ui/CopyableIdentifier";
 
 // Agent-specific styles that aren't shared with the other detail pages
 // (channels chip strip, "tools & knowledge" stat blocks, sharing chip grid).
@@ -196,6 +197,7 @@ function ReadyView({
         <Text size={700} weight="semibold">
           {row.displayName || row.id}
         </Text>
+        <CopyableIdentifier label="Agent ID" value={row.id} showLabel />
         <div className={styles.badgeRow}>
           <Badge appearance="filled" color="brand">
             {shortResourceType(row.type)}

@@ -112,6 +112,8 @@ describe("EnvironmentDetail smoke", () => {
       expect(screen.getAllByText("Production").length).toBeGreaterThan(0);
     });
     expect(getEnvironment).toHaveBeenCalledWith("env-1");
+    expect(screen.getByText("Environment ID:")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy Environment ID" })).toBeVisible();
     expect(countResourcesByTypeForEnvironment).toHaveBeenCalledWith("env-1");
   });
 
