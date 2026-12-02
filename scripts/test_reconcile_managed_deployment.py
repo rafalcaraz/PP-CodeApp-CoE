@@ -55,16 +55,17 @@ class ReconciliationTests(unittest.TestCase):
         self.after = copy.deepcopy(self.before)
         self.after["apps"]["coe"]["solution"]["version"] = "1.0.0.1"
         self.after["apps"]["other"]["registration"]["databasereferences"] = None
+        package_bytes = package()
         self.provenance = {
             "app": "coe", "commit": self.sha, "version": "1.0.0.1",
-            "fingerprint": self.payload["fingerprint"], "sha256": hashlib.sha256(package()).hexdigest(),
+            "fingerprint": self.payload["fingerprint"], "sha256": hashlib.sha256(package_bytes).hexdigest(),
         }
         context = {"schema": 1, "app": "coe", "commit": self.sha, "installedVersion": "1.0.0.0"}
         self.files = {
             "coe.provenance.json": json.dumps(self.provenance).encode(),
             "coe.before.encrypted.json": encrypt_backup(json.dumps(self.before).encode(), self.public_key, context),
             "coe.package.encrypted.json": encrypt_backup(
-                package(), self.public_key, {**context, "packageVersion": "1.0.0.1"},
+                package_bytes, self.public_key, {**context, "packageVersion": "1.0.0.1"},
             ),
             "failure-123.encrypted.json": encrypt_backup(json.dumps({
                 "error": "Installed registration contract failed: Expected exactly one app DatabaseReferences element",
