@@ -88,7 +88,9 @@ class InstalledRegistrationTests(unittest.TestCase):
         runner.verify_after(before, after, "coe", "1.0.0.2", self.root)
 
     def test_missing_or_changed_installed_table_registration_is_still_rejected(self):
-        for databases in (None, {}, {"default.cds": {"dataSources": {}}}):
+        wrong_table = copy.deepcopy(self.databases)
+        wrong_table["default.cds"]["dataSources"]["savedconfigurations"]["logicalName"] = "contoso_other"
+        for databases in (None, {}, {"default.cds": {"dataSources": {}}}, wrong_table):
             with self.subTest(databases=databases):
                 before, after = self.imported()
                 after["apps"]["coe"]["registration"]["databasereferences"] = (
