@@ -87,6 +87,25 @@ export function verifyCodeAppExport(xml, config) {
   for (const [key, dependents] of Object.entries(reverseDependencies)) {
     assert.deepEqual([...(actual[key].dependents ?? [])].sort(), dependents.sort(), `Reverse dependencies changed for ${key}.`);
   }
+  if (Object.keys(config.databaseReferences ?? {}).length) {
+    const databases = readJsonElement(xml, "DatabaseReferences");
+    const entities = new Set(cds.cdsdependencies
+      .filter((dependency) => dependency.componenttypeplatformname == null
+        ? Number(dependency.componenttype) === 1
+        : typeof dependency.componenttypeplatformname === "string"
+          && dependency.componenttypeplatformname.toLowerCase() === "entity")
+      .map((dependency) => dependency.logicalname?.toLowerCase()));
+    assert.deepEqual(Object.keys(databases).sort(), Object.keys(config.databaseReferences).sort(),
+      "App Dataverse database references changed.");
+    for (const [key, database] of Object.entries(config.databaseReferences)) {
+      assert.deepEqual(databases[key]?.dataSources, database.dataSources,
+        `Dataverse data sources changed for ${key}.`);
+      for (const source of Object.values(database.dataSources ?? {})) {
+        assert.ok(entities.has(source.logicalName.toLowerCase()),
+          `Dataverse table dependency missing for ${source.logicalName}.`);
+      }
+    }
+  }
 }
 
 export function verifySolutionDirectory(directory, config) {
