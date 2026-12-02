@@ -121,6 +121,20 @@ the prior source with a higher solution version, not an automatic downgrade.
 Structural checks do not prove player consent or delegated connector access;
 verify those in the destination app after the first deployment.
 
+For the specific post-import checker defect that omitted `DatabaseReferences`,
+`scripts/reconcile_managed_deployment.py` can retrospectively verify the exact
+failed deployment using its retained recovery artifact. Run it locally from a
+clean, push-CI-verified checker checkout against the approved target, supplying
+the exact repository, deployment ID, run ID and source SHA, a private recovery-key
+path and a durable private artifact directory. Never upload the recovery key.
+It authenticates and decrypts the original before/package/failure evidence,
+checks package identity and provenance, and reruns the live installed contracts.
+It preserves encrypted package and verified-after evidence before recording a
+timestamped retrospective success status on that exact deployment. It does not
+import a solution, change the original workflow conclusion, replace its artifact
+reference, or bypass version/drift checks. Expired recovery evidence, registration
+changes, unrelated state changes and other failures require investigation instead.
+
 Before publishing, run `node --test scripts/connection-config.test.mjs` from
 the repository root. This checks that each exported flow's invoker connections
 are mapped to the matching app dependencies, including the licensing wrapper.
