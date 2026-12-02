@@ -157,6 +157,27 @@ class ReconciliationTests(unittest.TestCase):
                 self.reconcile()
         self.assertEqual(self.statuses, [])
 
+    def test_legacy_baseline_accepts_actual_empty_json_database_registration(self):
+        self.after["apps"]["other"]["registration"]["databasereferences"] = "{}"
+        with patch.object(recovery.runner, "snapshot", return_value=self.after), \
+                patch.object(recovery.runner, "verify_after") as verify:
+            self.reconcile()
+        self.assertEqual(verify.call_args.args[0]["apps"]["other"]["registration"],
+                         {"databasereferences": "{}"})
+        self.assertEqual(len(self.statuses), 1)
+
+    def test_legacy_baseline_rejects_nonempty_or_malformed_database_registration(self):
+        for actual in ('{"default.cds":{}}', "null", "[]", '""', "{", {}, []):
+            with self.subTest(actual=actual), \
+                    patch.object(recovery.runner, "snapshot", return_value=self.after), \
+                    patch.object(recovery.runner, "verify_after") as verify:
+                self.after["apps"]["other"]["registration"]["databasereferences"] = actual
+                with self.assertRaises(ValueError):
+                    self.reconcile()
+                verify.assert_not_called()
+                self.assertEqual(self.statuses, [])
+                self.assertFalse(self.artifacts.exists())
+
     def test_evidence_write_failure_or_concurrent_destination_change_cannot_reconcile(self):
         open_file = Path.open
 
