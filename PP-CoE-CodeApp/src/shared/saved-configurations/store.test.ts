@@ -25,7 +25,8 @@ describe("acknowledged immutable configuration revisions", () => {
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
-    expect((await store.list())[0].envelope?.value).toEqual({ id: "q", clauses: [1] });
+    const winner = results.find((result) => result.status === "fulfilled");
+    expect((await store.list())[0].envelope?.value).toEqual(winner?.value.envelope?.value);
   });
   it("read-verifies creates, makes repeated imports idempotent and acknowledges deletion", async () => {
     const store = createConfigurationStore(transport);
