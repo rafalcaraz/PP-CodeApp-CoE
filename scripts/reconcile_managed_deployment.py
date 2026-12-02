@@ -121,9 +121,10 @@ def reconcile(repo, deployment_id, run_id, sha, client, target, private_key, art
         baseline = copy.deepcopy(before)
         for other, state in baseline["apps"].items():
             if other != key and "databasereferences" not in state["registration"]:
-                if after["apps"][other]["registration"].get("databasereferences") is not None:
+                actual = after["apps"][other]["registration"].get("databasereferences")
+                if actual is not None and (not isinstance(actual, str) or json.loads(actual) != {}):
                     raise ValueError("Legacy baseline cannot prove unrelated database registration unchanged.")
-                state["registration"]["databasereferences"] = None
+                state["registration"]["databasereferences"] = actual
         runner.verify_after(baseline, after, key, payload["version"], temporary)
         verified_at = datetime.now(timezone.utc).isoformat()
         evidence = {
