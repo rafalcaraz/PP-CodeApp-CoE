@@ -23,7 +23,7 @@
  * be loaded into the Inventory API candidate-filter stage.
  */
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   Button,
   Card,
@@ -259,7 +259,7 @@ export function DeepScanView() {
     () => groupCatalog(mergePropertyCatalog(candidateCatalog, undefined)),
     [candidateCatalog]
   );
-  const savedAgentQueries = useMemo(() => listSavedAgentCandidateQueries(), []);
+  const [savedAgentQueries, setSavedAgentQueries] = useState<Awaited<ReturnType<typeof listSavedAgentCandidateQueries>>>([]);
 
   // ── Drift warnings (derived from the most recent completed scan) ─
   // Pure derivation from the snapshot — no setState-in-effect needed.
@@ -292,6 +292,12 @@ export function DeepScanView() {
   );
   const [savedCandidateQueryId, setSavedCandidateQueryId] = useState("");
   const [savedCandidateQueryError, setSavedCandidateQueryError] = useState("");
+  useEffect(() => {
+    let active = true;
+    listSavedAgentCandidateQueries().then((items) => { if (active) setSavedAgentQueries(items); })
+      .catch((cause) => { if (active) setSavedCandidateQueryError(String(cause)); });
+    return () => { active = false; };
+  }, []);
   const [candidatePreview, setCandidatePreview] =
     useState<CandidatePreviewPhase>({ kind: "idle" });
   const [columns, setColumns] = useState<string[]>([]);

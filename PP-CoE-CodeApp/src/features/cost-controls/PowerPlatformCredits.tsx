@@ -229,9 +229,11 @@ export function PowerPlatformCredits() {
     </section>
 
     <CreditReportRetention />
-    <Button className={styles.resumeButton} onClick={() => {
-      const dashboard = createDashboardFromTemplate("Consumption & Value", "Billed/nonbilled consumption, resource drivers and separate capacity/PAYG funding from retained Daily reports.", consumptionDashboardLayout());
-      navigate(`/dashboards/${dashboard.id}`);
+    <Button className={styles.resumeButton} onClick={async () => {
+      try {
+        const dashboard = await createDashboardFromTemplate("Consumption & Value", "Billed/nonbilled consumption, resource drivers and separate capacity/PAYG funding from retained Daily reports.", consumptionDashboardLayout());
+        navigate(`/dashboards/${dashboard.id}`);
+      } catch (reason) { setError(formatApiError(reason)); }
     }}>Create editable Consumption &amp; Value dashboard</Button>
     <TabList aria-label="Report experience" selectedValue={workspace} onTabSelect={(_, data) => {
       if (data.value === "dashboard" || data.value === "captures") setWorkspace(data.value);

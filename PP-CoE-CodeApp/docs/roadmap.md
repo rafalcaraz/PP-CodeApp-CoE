@@ -38,6 +38,14 @@ Deferred (per the original roadmap notes):
 
 ## Saved queries in a Dataverse table
 
+> **Implementation update:** personal query, dashboard, favorite and table-view
+> persistence now uses `msftcsa_savedconfiguration` with async acknowledged
+> writes. See [Saved configurations](saved-configurations.md) for the actual
+> schema contract, explicit browser import, security and revision limitations.
+> The remainder of this section is the original proposal; its table design,
+> synchronous API assumptions and sharing/scheduling ideas are not the current
+> implementation.
+
 > **User goal.** The Queries playground (`src/views/QueriesView.tsx`) now
 > persists saved queries to **localStorage** (see `src/data/savedQueries.ts`)
 > and supports a paste-clauses lane for sharing complex queries by copy/paste.

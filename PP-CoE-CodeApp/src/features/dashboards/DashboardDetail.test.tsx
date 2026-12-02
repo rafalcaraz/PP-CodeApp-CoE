@@ -1,3 +1,4 @@
+import "../../test/configurationStore";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -33,8 +34,8 @@ const appInventory: ManagedAppConsumptionInventory = {
     { id: "prod", name: "Prod", groupId: "production", groupName: "Production group", type: "Production" }],
 };
 async function load(text = csv) { retainCreditReport(await readCreditReport(new Blob([text]), "daily.csv", { source: "upload" })); }
-function mount(layout = consumptionDashboardLayout()) {
-  const dashboard = createDashboardFromTemplate("Consumption & Value", "Synthetic reporting dashboard", layout);
+async function mount(layout = consumptionDashboardLayout()) {
+  const dashboard = await createDashboardFromTemplate("Consumption & Value", "Synthetic reporting dashboard", layout);
   const view = render(<FluentProvider theme={webLightTheme}><MemoryRouter initialEntries={[`/dashboards/${dashboard.id}`]}>
     <Routes><Route path="/dashboards/:dashboardId" element={<DashboardDetail />} />
       <Route path="/cost-controls/power-platform" element={<div>Daily report management</div>} /></Routes>
@@ -50,17 +51,17 @@ afterEach(() => { cleanup(); clearCreditReports(); localStorage.clear(); vi.unst
 describe("Native Consumption & Value dashboard", () => {
   it("adds the app tab explicitly to an existing dashboard without replacing its saved tiles", async () => {
     const original = newCreditReportTile("overview", { view: "summary" });
-    const { id } = mount({ tabs: [{ id: "overview", name: "Overview" }], tiles: [original] });
+    const { id } = await mount({ tabs: [{ id: "overview", name: "Overview" }], tiles: [original] });
     fireEvent.click(await screen.findByRole("button", { name: "Add managed app tab" }));
-    expect(getDashboard(id)?.tiles[0]).toEqual(original);
-    expect(getDashboard(id)?.tabs).toHaveLength(2);
+    await waitFor(async () => expect((await getDashboard(id))?.tabs).toHaveLength(2));
+    expect((await getDashboard(id))?.tiles[0]).toEqual(original);
     expect(screen.getByRole("tab", { name: "App build costs" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("button", { name: "Add managed app tab" })).not.toBeInTheDocument();
   });
   it("scopes app credits, includes rolling lookback, resolves inventory names and drills group to environment to app", async () => {
     await load(`${header},ScenarioName\n2026-11-01,tenant-a,dev,Dev,app,CopilotStudio_AppStudio,Copilot Studio,Build,10,5,CopilotStudio_AppStudio\n2026-11-02,tenant-a,prod,Prod,app,CopilotStudio_AppStudio,Copilot Studio,Build,20,0,CopilotStudio_AppStudio\n2026-11-02,tenant-a,dev,Dev,bot,Agent,Copilot Studio,Answers,1000,0,Other`);
     const layout = managedAppConsumptionLayout();
-    mount({ ...layout, tiles: layout.tiles.filter((tile) => [
+    await mount({ ...layout, tiles: layout.tiles.filter((tile) => [
       "Reported app build credits", "Rolling 30-day app build credits", "App build credits by current environment group",
       "App build credits by environment", "Build creation cost by app",
     ].includes(tile.title)) });
@@ -92,7 +93,7 @@ describe("Native Consumption & Value dashboard", () => {
   it("keeps an unmatched app's reported ID and credits visible after inventory matching", async () => {
     await load(`${header},ScenarioName\n2026-11-01,tenant-a,dev,Dev,missing-app,CopilotStudio_AppStudio,Copilot Studio,Build,12,3,CopilotStudio_AppStudio`);
     const layout = managedAppConsumptionLayout();
-    mount({ ...layout, tiles: layout.tiles.filter((tile) => tile.creditReport?.dimension === "resource") });
+    await mount({ ...layout, tiles: layout.tiles.filter((tile) => tile.creditReport?.dimension === "resource") });
     fireEvent.click(await screen.findByLabelText("This consumption scope belongs to the connected inventory tenant"));
     fireEvent.click(screen.getByRole("button", { name: "Match managed apps to inventory" }));
     const table = screen.getByRole("table", { name: "Build creation cost by app" });
@@ -106,7 +107,7 @@ describe("Native Consumption & Value dashboard", () => {
   it("filters the native reporting tiles together, reconciles new captures and keeps funding separate", async () => {
     await load(); await load(billing);
     const layout = consumptionDashboardLayout();
-    mount({ tabs: layout.tabs, tiles: layout.tiles.filter((tile) =>
+    await mount({ tabs: layout.tabs, tiles: layout.tiles.filter((tile) =>
       ["Total reported consumption", "Nonbilled credits", "Resource consumption breakdown", "Capacity-pack credits consumed", "PAYG credits consumed", "Latest allocation snapshots"].includes(tile.title)) });
     expect(await screen.findByRole("region", { name: "Total reported consumption" })).toHaveTextContent("90");
     expect(screen.getByRole("region", { name: "Nonbilled credits" })).toHaveTextContent("50");
@@ -133,7 +134,7 @@ describe("Native Consumption & Value dashboard", () => {
   it("persists report-specific edits", async () => {
     await load();
     const layout = consumptionDashboardLayout();
-    const { id } = mount({ tabs: layout.tabs.slice(0, 2),
+    const { id } = await mount({ tabs: layout.tabs.slice(0, 2),
       tiles: layout.tiles.filter((tile) => ["Total reported consumption", "Consumption by environment"].includes(tile.title)) });
     await screen.findByRole("region", { name: "Total reported consumption" });
     fireEvent.click(screen.getByLabelText("Edit mode"));
@@ -143,37 +144,37 @@ describe("Native Consumption & Value dashboard", () => {
     fireEvent.change(screen.getByLabelText("Report grouping"), { target: { value: "Feature" } });
     fireEvent.change(screen.getByLabelText("Report tile size"), { target: { value: "large" } });
     fireEvent.click(screen.getByRole("button", { name: "Save report tile" }));
-    expect(getDashboard(id)?.tiles.find((tile) => tile.title === "Feature drivers")).toMatchObject({
+    await waitFor(async () => expect((await getDashboard(id))?.tiles.find((tile) => tile.title === "Feature drivers")).toMatchObject({
       size: "large", source: "credit-report", creditReport: { dimension: "Feature", view: "ranking" },
-    });
+    }));
   });
   it("uses native duplicate, move, and add operations for report tiles", async () => {
     await load();
     const layout = consumptionDashboardLayout();
-    const { id } = mount({ tabs: layout.tabs.slice(0, 2),
+    const { id } = await mount({ tabs: layout.tabs.slice(0, 2),
       tiles: [{ ...layout.tiles.find((tile) => tile.title === "Consumption by environment")!,
         title: "Feature drivers", creditReport: { reportName: "FeatureDetailsPerResource", view: "ranking", dimension: "Feature", metric: "total" } }] });
     await screen.findByRole("region", { name: "Feature drivers" });
     fireEvent.click(screen.getByLabelText("Edit mode"));
     fireEvent.click(screen.getByRole("button", { name: "Actions for Feature drivers" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
-    expect(getDashboard(id)?.tiles.filter((tile) => tile.creditReport?.dimension === "Feature" && tile.tabId === "consumption-overview")).toHaveLength(2);
+    await waitFor(async () => expect((await getDashboard(id))?.tiles.filter((tile) => tile.creditReport?.dimension === "Feature" && tile.tabId === "consumption-overview")).toHaveLength(2));
     fireEvent.click(screen.getByRole("button", { name: "Actions for Feature drivers" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Move to tab" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Nonbilled consumption" }));
-    expect(getDashboard(id)?.tiles.find((tile) => tile.title === "Feature drivers")?.tabId).toBe("consumption-nonbilled");
+    await waitFor(async () => expect((await getDashboard(id))?.tiles.find((tile) => tile.title === "Feature drivers")?.tabId).toBe("consumption-nonbilled"));
     fireEvent.click(screen.getAllByRole("button", { name: "Add tile" })[0]);
     fireEvent.change(screen.getByLabelText("Report tile title"), { target: { value: "Extra credits" } });
     fireEvent.change(screen.getByLabelText("Report visualization"), { target: { value: "summary" } });
     fireEvent.click(screen.getByRole("button", { name: "Save report tile" }));
-    expect(getDashboard(id)?.tiles.find((tile) => tile.title === "Extra credits")).toMatchObject({
+    await waitFor(async () => expect((await getDashboard(id))?.tiles.find((tile) => tile.title === "Extra credits")).toMatchObject({
       source: "credit-report", tabId: "consumption-overview", creditReport: { view: "summary" },
-    });
+    }));
   });
   it("surfaces failed family matching and allows a retry without discarding report usage", async () => {
     await load();
     match.mockRejectedValueOnce(new Error("Synthetic inventory read failed"));
-    mount({ tabs: [{ id: "family", name: "Agent families" }],
+    await mount({ tabs: [{ id: "family", name: "Agent families" }],
       tiles: [{ ...newCreditReportTile("family", { reportName: "FeatureDetailsPerResource", view: "table", dimension: "family" }), title: "Families" }] });
     fireEvent.click(await screen.findByLabelText("This consumption scope belongs to the connected inventory tenant"));
     fireEvent.click(screen.getByRole("button", { name: "Match report resources to inventory" }));
@@ -184,7 +185,7 @@ describe("Native Consumption & Value dashboard", () => {
     expect(screen.queryByText("Synthetic inventory read failed")).not.toBeInTheDocument();
   });
   it("requires tenant confirmation for family matching and drills environment/month without changing scope", async () => {
-    await load(); mount();
+    await load(); await mount();
     await screen.findByRole("region", { name: "Total reported consumption" });
     fireEvent.click(screen.getByRole("tab", { name: "Agent families" }));
     expect(screen.queryByRole("table", { name: "Schema family consumption" })).not.toBeInTheDocument();
@@ -202,7 +203,7 @@ describe("Native Consumption & Value dashboard", () => {
     expect(screen.getByLabelText("Reporting through UTC")).toHaveValue("2026-10-31");
   });
   it("shows evidence-aware empty states and invalid dates instead of successful zero totals", async () => {
-    mount();
+    await mount();
     expect(await screen.findByRole("region", { name: "Billed credits" })).toHaveTextContent("This Daily report is not loaded");
     await act(() => load());
     fireEvent.change(screen.getByLabelText("Reporting from UTC"), { target: { value: "2026-12-01" } });
@@ -213,7 +214,7 @@ describe("Native Consumption & Value dashboard", () => {
   it("expands allocation snapshots without dropping later environments", async () => {
     const rows = Array.from({ length: 27 }, (_, i) => `2026-11-01,tenant-a,env-${i},Environment ${i},credits,policy,${500 + i},1,2`);
     await load(`${billing.split("\n")[0]}\n${rows.join("\n")}`);
-    mount({ tabs: [{ id: "funding", name: "Funding" }],
+    await mount({ tabs: [{ id: "funding", name: "Funding" }],
       tiles: [{ ...newCreditReportTile("funding", { reportName: "BillingDetailsPerEnvironment", view: "allocations" }), title: "Allocations" }] });
     const table = await screen.findByRole("table", { name: "Allocations" });
     expect(table).not.toHaveTextContent("Environment 26");

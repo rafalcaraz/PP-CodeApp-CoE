@@ -2,16 +2,16 @@
  * Dashboards & tiles.
  *
  * A dashboard is a named collection of tiles. Each tile holds a `QuerySpec`
- * (same shape the Queries view uses) plus a visualization config. Persistence
- * is localStorage today; the public functions wrap it so we can swap in a
- * Dataverse-backed store later without touching the views (see
- * `docs/roadmap.md` for the persistence migration plan).
+ * (same shape the Queries view uses) plus a visualization config. Tabs and
+ * tiles are saved together as verified personal Dataverse revisions.
  */
 
 import { ResourceType, type QuerySpec, type ResourceTypeValue } from "./inventory";
 import type { Clause } from "../generated/models/PowerPlatformforAdminsV2Model";
 import { isRetiredManagedAppsDefaultTile, reviseManagedAppBuildTile, reviseManagedAppsEstateTile } from "./dashboardManagedAppPresentation";
 import type { CreditReportTileConfig } from "./dashboardCreditReports";
+import { isQuerySpec } from "./savedQueries";
+import { configurationStore, type Configuration } from "../shared/saved-configurations";
 
 export type TileVizType = "kpi" | "table" | "bar" | "pie" | "line" | "combo" | "stackedBar";
 
@@ -159,7 +159,7 @@ export interface Dashboard {
 export const DEFAULT_TAB_ID = "overview";
 const DEFAULT_TAB_NAME = "Overview";
 
-const STORAGE_KEY = "ppcoe.dashboards.v2";
+const snapshots = new Map<string, Configuration>();
 
 function genId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -175,24 +175,38 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-function readStore(): Dashboard[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed as Dashboard[];
-  } catch {
-    return [];
-  }
+export function isDashboard(value: unknown): value is Dashboard {
+  if (!value || typeof value !== "object") return false;
+  const d = value as Dashboard;
+  return typeof d.id === "string" && !!d.id && typeof d.name === "string" && typeof d.description === "string" &&
+    typeof d.createdAt === "string" && typeof d.updatedAt === "string" &&
+    (d.tabs === undefined || (Array.isArray(d.tabs) && d.tabs.every((t) => t && typeof t.id === "string" && typeof t.name === "string"))) &&
+    Array.isArray(d.tiles) && d.tiles.every((t) => t && typeof t.id === "string" && typeof t.title === "string" &&
+      isQuerySpec(t.spec) && t.viz && ["kpi", "table", "bar", "pie", "line", "combo", "stackedBar"].includes(t.viz.type) &&
+      (t.source === undefined || ["builder", "raw", "computed", "credit-report"].includes(t.source)) &&
+      (t.source !== "raw" || (Array.isArray(t.clauses) && t.clauses.every((c) => c && typeof c.$type === "string"))) &&
+      (t.source !== "computed" || typeof t.computed?.aggregatorId === "string") &&
+      (t.source !== "credit-report" || !!t.creditReport));
 }
 
-function writeStore(items: Dashboard[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    /* quota or privacy mode — silent */
-  }
+async function readStore(): Promise<Dashboard[]> {
+  return (await configurationStore.list()).filter((r) => r.record.kind === "dashboard").map((record) => {
+    if (record.error || !isDashboard(record.envelope?.value) || record.envelope.value.id !== record.record.key) throw new Error("Saved dashboards contain an invalid or unsupported record. Existing data has not been changed. Review Configuration.");
+    const dashboard = record.envelope!.value as Dashboard;
+    snapshots.set(dashboard.id, record);
+    return dashboard;
+  });
+}
+async function writeDashboard(dashboard: Dashboard, previous?: Configuration): Promise<void> {
+  if (!isDashboard(dashboard)) throw new Error("Invalid dashboard configuration.");
+  snapshots.set(dashboard.id, await configurationStore.save("dashboard", dashboard.id, dashboard.name, dashboard, previous));
+}
+async function currentDashboard(id: string): Promise<Dashboard | null> {
+  const previous = snapshots.get(id) ?? await configurationStore.find("dashboard", id);
+  if (!previous) return null;
+  if (previous.error || !isDashboard(previous.envelope?.value)) throw new Error("Unsupported dashboard cannot be overwritten.");
+  snapshots.set(id, previous);
+  return normalizeDashboard(previous.envelope!.value as Dashboard);
 }
 
 /** Backfill missing-but-required fields on a stored dashboard so the rest
@@ -241,14 +255,14 @@ export function normalizeDashboard(d: Dashboard): Dashboard {
  *  Kept intentionally small: 4 KPIs across the top, then three bar charts.
  *  Bars are used (not pies) because real CoE distributions are skewed —
  *  one or two huge buckets dominate, which makes pie labels overlap. */
-function sampleDashboard(): Dashboard {
+export function sampleDashboard(): Dashboard {
   const ts = nowIso();
   const tabId = DEFAULT_TAB_ID;
   return {
     id: genId("d"),
     name: "Tenant overview",
     description:
-      "Starter dashboard — auto-served as your Home page. Edit, duplicate, or delete it any time.",
+      "Starter dashboard. Edit, duplicate, or delete it any time.",
     createdAt: ts,
     updatedAt: ts,
     tabs: [{ id: tabId, name: DEFAULT_TAB_NAME }],
@@ -396,25 +410,20 @@ function sampleDashboard(): Dashboard {
   };
 }
 
-/** Read-all. If the store is empty, seeds it with a sample dashboard.
+/** Read-all without creating records or importing browser data.
  *  Every returned dashboard is normalized (tabs present, every tile has a
  *  valid tabId). */
-export function listDashboards(): Dashboard[] {
-  let items = readStore();
-  if (items.length === 0) {
-    items = [sampleDashboard()];
-    writeStore(items);
-  }
+export async function listDashboards(): Promise<Dashboard[]> {
+  const items = await readStore();
   return items.map(normalizeDashboard);
 }
 
-export function getDashboard(id: string): Dashboard | null {
-  const found = readStore().find((d) => d.id === id);
+export async function getDashboard(id: string): Promise<Dashboard | null> {
+  const found = (await readStore()).find((d) => d.id === id);
   return found ? normalizeDashboard(found) : null;
 }
 
-export function createDashboard(name: string, description = ""): Dashboard {
-  const items = readStore();
+export async function createDashboard(name: string, description = ""): Promise<Dashboard> {
   const ts = nowIso();
   const d: Dashboard = {
     id: genId("d"),
@@ -425,7 +434,7 @@ export function createDashboard(name: string, description = ""): Dashboard {
     tabs: [{ id: DEFAULT_TAB_ID, name: DEFAULT_TAB_NAME }],
     tiles: [],
   };
-  writeStore([d, ...items]);
+  await writeDashboard(d);
   return d;
 }
 
@@ -443,12 +452,11 @@ export interface DashboardLayout {
 /** Create a new dashboard pre-populated from a template-built layout.
  *  Caller produces the layout from its template; we handle persistence
  *  and validate that every tile is assigned to one of the supplied tabs. */
-export function createDashboardFromTemplate(
+export async function createDashboardFromTemplate(
   name: string,
   description: string,
   layout: DashboardLayout
-): Dashboard {
-  const items = readStore();
+): Promise<Dashboard> {
   const ts = nowIso();
   const tabs: DashboardTab[] =
     layout.tabs && layout.tabs.length > 0
@@ -480,34 +488,34 @@ export function createDashboardFromTemplate(
     tabs,
     tiles,
   };
-  writeStore([d, ...items]);
+  await writeDashboard(d);
   return d;
 }
 
-export function updateDashboard(
+export async function updateDashboard(
   id: string,
   patch: Partial<Pick<Dashboard, "name" | "description" | "tiles" | "tabs">>
-): Dashboard | null {
-  const items = readStore();
-  const idx = items.findIndex((d) => d.id === id);
-  if (idx < 0) return null;
+): Promise<Dashboard | null> {
+  const existing = await currentDashboard(id);
+  if (!existing) return null;
   // Normalize the existing record before patching so legacy data carries
   // its migrated tabs/tabId forward instead of being re-flattened.
-  const current = normalizeDashboard(items[idx]);
+  const current = normalizeDashboard(existing);
   const merged: Dashboard = { ...current, ...patch, updatedAt: nowIso() };
   const next = normalizeDashboard(merged);
-  items[idx] = next;
-  writeStore(items);
+  await writeDashboard(next, snapshots.get(id));
   return next;
 }
 
-export function deleteDashboard(id: string): void {
-  writeStore(readStore().filter((d) => d.id !== id));
+export async function deleteDashboard(id: string): Promise<void> {
+  const previous = snapshots.get(id) ?? await configurationStore.find("dashboard", id);
+  if (previous) await configurationStore.remove(previous);
+  snapshots.delete(id);
 }
 
 /** Convenience for tile CRUD on a specific dashboard. */
-export function upsertTile(dashboardId: string, tile: DashboardTile): Dashboard | null {
-  const dash = getDashboard(dashboardId);
+export async function upsertTile(dashboardId: string, tile: DashboardTile): Promise<Dashboard | null> {
+  const dash = await currentDashboard(dashboardId);
   if (!dash) return null;
   const tiles = dash.tiles.slice();
   const idx = tiles.findIndex((t) => t.id === tile.id);
@@ -516,8 +524,8 @@ export function upsertTile(dashboardId: string, tile: DashboardTile): Dashboard 
   return updateDashboard(dashboardId, { tiles });
 }
 
-export function deleteTile(dashboardId: string, tileId: string): Dashboard | null {
-  const dash = getDashboard(dashboardId);
+export async function deleteTile(dashboardId: string, tileId: string): Promise<Dashboard | null> {
+  const dash = await currentDashboard(dashboardId);
   if (!dash) return null;
   return updateDashboard(dashboardId, {
     tiles: dash.tiles.filter((t) => t.id !== tileId),
@@ -530,22 +538,22 @@ export function deleteTile(dashboardId: string, tileId: string): Dashboard | nul
 
 /** Append a new tab to the dashboard. Returns the new tab (with its
  *  generated id) so callers can immediately activate it. */
-export function addTab(dashboardId: string, name: string): DashboardTab | null {
-  const dash = getDashboard(dashboardId);
+export async function addTab(dashboardId: string, name: string): Promise<DashboardTab | null> {
+  const dash = await currentDashboard(dashboardId);
   if (!dash) return null;
   const trimmed = name.trim() || "New tab";
   const tab: DashboardTab = { id: genId("tab"), name: trimmed };
   const tabs = [...(dash.tabs ?? []), tab];
-  const updated = updateDashboard(dashboardId, { tabs });
+  const updated = await updateDashboard(dashboardId, { tabs });
   return updated ? tab : null;
 }
 
-export function renameTab(
+export async function renameTab(
   dashboardId: string,
   tabId: string,
   name: string
-): Dashboard | null {
-  const dash = getDashboard(dashboardId);
+): Promise<Dashboard | null> {
+  const dash = await currentDashboard(dashboardId);
   if (!dash || !dash.tabs) return null;
   const trimmed = name.trim();
   if (!trimmed) return dash;
@@ -558,12 +566,12 @@ export function renameTab(
  *  in the deleted tab are dropped. When `"moveTilesToFirstRemaining"`, they
  *  are rehomed to the first tab in the post-deletion list (well-defined
  *  even when deleting tab 0). */
-export function deleteTab(
+export async function deleteTab(
   dashboardId: string,
   tabId: string,
   mode: "deleteTiles" | "moveTilesToFirstRemaining"
-): Dashboard | null {
-  const dash = getDashboard(dashboardId);
+): Promise<Dashboard | null> {
+  const dash = await currentDashboard(dashboardId);
   if (!dash || !dash.tabs) return null;
   if (dash.tabs.length <= 1) return null;
   if (!dash.tabs.some((t) => t.id === tabId)) return null;
@@ -579,11 +587,11 @@ export function deleteTab(
 /** Reorder tabs to match the given id list. Ids missing from `orderedIds`
  *  are appended (in their original order) so a partial reorder can never
  *  silently drop a tab. */
-export function reorderTabs(
+export async function reorderTabs(
   dashboardId: string,
   orderedIds: string[]
-): Dashboard | null {
-  const dash = getDashboard(dashboardId);
+): Promise<Dashboard | null> {
+  const dash = await currentDashboard(dashboardId);
   if (!dash || !dash.tabs) return null;
   const byId = new Map(dash.tabs.map((t) => [t.id, t]));
   const seen = new Set<string>();
@@ -601,12 +609,12 @@ export function reorderTabs(
   return updateDashboard(dashboardId, { tabs: next });
 }
 
-export function moveTileToTab(
+export async function moveTileToTab(
   dashboardId: string,
   tileId: string,
   tabId: string
-): Dashboard | null {
-  const dash = getDashboard(dashboardId);
+): Promise<Dashboard | null> {
+  const dash = await currentDashboard(dashboardId);
   if (!dash || !dash.tabs) return null;
   if (!dash.tabs.some((t) => t.id === tabId)) return null;
   const tiles = dash.tiles.map((t) =>

@@ -7,15 +7,17 @@ import { CreditReportTile } from "./CreditReportTile";
 import { useCreditStyles } from "./styles";
 import type { CreditDashboardSource } from "./useCreditDashboard";
 
-export function CreditReportTileEditor({ tile: initial, source, onSave, onClose }: {
+export function CreditReportTileEditor({ tile: initial, source, onSave, onClose, saving, saveError }: {
   tile: DashboardTile; source: CreditDashboardSource; onSave: (tile: DashboardTile) => void; onClose: () => void;
+  saving?: boolean; saveError?: string;
 }) {
   const styles = useCreditStyles(), [tile, setTile] = useState(initial);
   const config = tile.creditReport ?? { reportName: "FeatureDetailsPerResource", view: "trend", metric: "total", dimension: "environment" };
   const funding = config.reportName === "BillingDetailsPerEnvironment";
   function change(patch: Partial<CreditReportTileConfig>) { setTile((tile) => ({ ...tile, creditReport: { ...config, ...patch } })); }
-  return <Dialog open onOpenChange={(_, data) => { if (!data.open) onClose(); }}>
+  return <Dialog open onOpenChange={(_, data) => { if (!data.open && !saving) onClose(); }}>
     <DialogSurface><DialogBody><DialogTitle>Edit credit report tile</DialogTitle><DialogContent className={styles.root}>
+      {saveError && <Text role="alert">{saveError}</Text>}
       <Field label="Report tile title"><Input value={tile.title} onChange={(_, data) => setTile({ ...tile, title: data.value })} /></Field>
       <Field label="Report tile size"><Select value={tile.size || "medium"} onChange={(_, data) => setTile({ ...tile, size: data.value as TileSize })}>
         <option value="xs">Quarter width</option><option value="small">Third width</option><option value="medium">Half width</option><option value="large">Full width</option>
@@ -48,8 +50,8 @@ export function CreditReportTileEditor({ tile: initial, source, onSave, onClose 
       </Select></Field>}
       {config.view === "rolling30" && <Text size={200}>Trailing 30 calendar days on each UTC date. Available lookback before From is included; incomplete windows are marked.</Text>}
       <details><summary>Preview report tile</summary><CreditReportTile tile={tile} source={source} /></details>
-    </DialogContent><DialogActions><Button onClick={onClose}>Cancel</Button>
-      <Button appearance="primary" disabled={!tile.title.trim()} onClick={() => onSave({ ...tile, title: tile.title.trim(), source: "credit-report", creditReport: config,
+    </DialogContent><DialogActions><Button disabled={saving} onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" disabled={saving || !tile.title.trim()} onClick={() => onSave({ ...tile, title: tile.title.trim(), source: "credit-report", creditReport: config,
         viz: { ...tile.viz, type: config.view === "summary" ? "kpi" : config.view === "ranking" ? "bar" : config.view === "line" || config.view === "rolling30" ? "line" : config.view === "trend" || config.view === "family" ? "stackedBar" : "table" },
       })}>Save report tile</Button>
     </DialogActions></DialogBody></DialogSurface>
