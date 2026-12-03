@@ -34,9 +34,9 @@ export function CreditInventoryMatching({ dashboard, managedApps = false }: { da
       onClick={() => void (managedApps ? dashboard.matchManagedApps() : dashboard.matchInventory())}>
       {managedApps ? inventory ? "Refresh managed app matching" : "Match managed apps to inventory" : inventory ? "Refresh agent matching" : "Match report resources to inventory"}
     </Button>
-    {inventory && <Text size={200} className={styles.muted}>{managedApps
+    {inventory && <details><summary>About this match</summary><Text size={200} className={styles.muted}>{managedApps
       ? "Names and group membership are current, not historical. Unmatched AppStudio resources stay in totals; an inventory miss does not prove that an app was deleted."
-      : "Unmapped usage stays in totals and may include non-agent resources, agents no longer in inventory, missing schemas or conflicting identities. Current schema equality is a family candidate, not verified ALM lineage."}</Text>}
+      : "Unmapped usage stays in totals and may include non-agent resources, agents no longer in inventory, missing schemas or conflicting identities. Current schema equality is a family candidate, not verified ALM lineage."}</Text></details>}
     {error && <ErrorPane title="Report inventory matching failed" message={error} />}
   </section>;
 }

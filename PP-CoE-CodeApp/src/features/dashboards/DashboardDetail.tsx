@@ -249,6 +249,7 @@ export function DashboardDetail() {
     tile.creditReport?.scope !== "managed-apps" && (tile.creditReport?.view === "family" || tile.creditReport?.dimension === "family" || tile.creditReport?.dimension === "group")
   ));
   const showAppMatching = visibleTiles.some((tile) => tile.source === "credit-report" && tile.creditReport?.scope === "managed-apps");
+  const comparisonTabId = dashboard?.tiles.find((tile) => tile.creditReport?.view === "family")?.tabId;
   const hasAppTiles = !!dashboard?.tiles.some((tile) => tile.source === "credit-report" && tile.creditReport?.scope === "managed-apps");
   const handleAddAppTab = () => void persist(async () => {
     if (!dashboardId || !dashboard) return;
@@ -448,7 +449,9 @@ export function DashboardDetail() {
         </div>
       </div>
 
-      {hasReportTiles && <CreditDashboardControls dashboard={creditDashboard} matchingInline={showAgentMatching || showAppMatching} managedApps={showAppMatching} onManage={() => navigate("/cost-controls/power-platform?workspace=captures")} />}
+      {hasReportTiles && <CreditDashboardControls dashboard={creditDashboard} matchingInline={showAgentMatching || showAppMatching} managedApps={showAppMatching}
+        onCompare={comparisonTabId ? () => setActiveTabId(comparisonTabId) : undefined}
+        onManage={() => navigate("/cost-controls/power-platform?workspace=captures")} />}
 
       {showTabBar && (
         <div className={styles.tabBar}>

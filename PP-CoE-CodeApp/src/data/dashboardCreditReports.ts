@@ -18,6 +18,7 @@ export const CREDIT_REPORT_DIMENSIONS: { value: ConsumptionDimension; label: str
   { value: "ScenarioName", label: "Scenario" },
   { value: "Channel", label: "Channel" }, { value: "LLMModel", label: "Model" },
   { value: "ToolUsed", label: "Tool" }, { value: "group", label: "Current environment group" },
+  { value: "KnowledgeSources", label: "Knowledge source" },
   { value: "family", label: "Matched schema family" },
 ];
 export const CREDIT_REPORT_VIEWS: { value: CreditReportTileView; label: string }[] = [
@@ -70,6 +71,8 @@ export function consumptionDashboardLayout(): { tabs: DashboardTab[]; tiles: Das
     tile(0, "Billed & nonbilled over time", { view: "trend" }, "large"),
     tile(0, "Consumption by environment", { view: "ranking", dimension: "environment" }),
     tile(0, "Consumption by product", { view: "ranking", dimension: "Product" }),
+    tile(0, "Consumption by feature", { view: "ranking", dimension: "Feature" }),
+    tile(0, "Consumption by scenario", { view: "ranking", dimension: "ScenarioName" }),
     tile(0, "Resource consumption breakdown", { view: "table", dimension: "resource" }, "large"),
     ...([["nonbilled", 1, "Nonbilled"], ["billed", 2, "Billed"]] as const).flatMap(([metric, tab, label]) => [
       tile(tab, `${label} credits over time`, { view: "trend", metric }, "large"),

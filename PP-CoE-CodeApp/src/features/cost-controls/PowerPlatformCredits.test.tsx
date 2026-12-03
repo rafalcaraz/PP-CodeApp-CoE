@@ -4,7 +4,7 @@ import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  clearCreditReports, getCreditReportCaptures, getCreditReports, readCreditReport, replaceCreditReport, reportRangePreset,
+  clearCreditReports, getCreditReportCaptures, getCreditReports, initializeCreditReportRetention, readCreditReport, replaceCreditReport, reportRangePreset, saveReportJob,
   type CreditReport, type ReportResult,
 } from "../../shared/credit-reports";
 import { PowerPlatformCredits } from "./PowerPlatformCredits";
@@ -26,11 +26,11 @@ const billing = "BilledDate,EnvironmentID,AllocatedCapacityPackCredits,CapacityP
 async function report(text = csv) {
   return readCreditReport(new Blob([text]), "daily.csv", { source: "upload" });
 }
-function renderPage(route = false) {
-  const result = render(<FluentProvider theme={webLightTheme}><MemoryRouter initialEntries={["/cost-controls/power-platform"]}>
+function renderPage(route = false, manage = true, entry = "/cost-controls/power-platform") {
+  const result = render(<FluentProvider theme={webLightTheme}><MemoryRouter initialEntries={[entry]}>
     {route ? <Suspense fallback="Loading route"><Routes>{costControlsRoutes()}</Routes></Suspense> : <PowerPlatformCredits />}
   </MemoryRouter></FluentProvider>);
-  if (!route) fireEvent.click(screen.getByRole("tab", { name: "Capture analysis" }));
+  if (!route && manage) fireEvent.click(screen.getByRole("button", { name: "Manage data" }));
   return result;
 }
 function confirmGeneration() {
@@ -40,20 +40,73 @@ function confirmGeneration() {
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Type GenerateLicensingReport to confirm" }), { target: { value: "GenerateLicensingReport" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Generate reports" }));
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("scrollTo", vi.fn());
   clearCreditReports(); vi.clearAllMocks();
   acquire.mockResolvedValue({ ok: false, error: "Synthetic API error" });
+  await initializeCreditReportRetention();
 });
 afterEach(() => { cleanup(); clearCreditReports(); vi.unstubAllGlobals(); });
 
 describe("Power Platform credit usage", () => {
+  it("preserves the investigation when returning from Manage data", async () => {
+    replaceCreditReport(await report());
+    renderPage(false, false);
+    fireEvent.click(screen.getByRole("tab", { name: "Workloads" }));
+    fireEvent.click(screen.getByRole("button", { name: "Period and view options" }));
+    fireEvent.change(screen.getByLabelText("Trend granularity"), { target: { value: "week" } });
+    fireEvent.change(screen.getByLabelText("Search consumption"), { target: { value: "Other environment" } });
+    await waitFor(() => expect(screen.getByRole("table", { name: "Reported workload credits" })).not.toHaveTextContent("Example agent"));
+    fireEvent.click(screen.getByRole("button", { name: "Other environment agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open workload analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage data" }));
+    expect(screen.queryByRole("region", { name: "Workload identity" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to report" }));
+    expect(screen.getByRole("region", { name: "Workload identity" })).toHaveTextContent("Other environment agent");
+    expect(screen.getByLabelText("Trend granularity")).toHaveValue("week");
+    expect(screen.getByLabelText("Search consumption")).toHaveValue("Other environment");
+    fireEvent.click(screen.getByRole("button", { name: "Back to workloads" }));
+    expect(screen.getByRole("table", { name: "Reported workload credits" })).not.toHaveTextContent("Example agent");
+    expect(screen.getByRole("complementary", { name: "Workload quick inspection" })).toHaveTextContent("Other environment agent");
+  });
+  it("keeps capture help collapsed and rounds display totals without altering original cells", async () => {
+    replaceCreditReport(await report(csv.replace("10,2", "0.1,0.2").replace("5,0", "0.2,0")));
+    renderPage();
+    expect(screen.getByText("Capture settings and files").closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByText("Capture details and analysis notes").closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByLabelText("Filtered report consumption")).toHaveTextContent("Billed credits: 50.3");
+    expect(screen.getByLabelText("Filtered report consumption")).not.toHaveTextContent("0000000");
+    expect(getCreditReports()[0].rows[0].cells.BilledCredits).toBe("0.1");
+  });
   it("opens the retained native route without automatically requesting a report", async () => {
     renderPage(true);
-    expect(await screen.findByRole("heading", { name: "Power Platform credit usage" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Capture analysis" }));
+    expect(await screen.findByRole("heading", { name: "Credit usage" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Operation ID")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Manage data" }));
     expect(screen.getByText("Power Platform preview")).toBeInTheDocument();
     expect(screen.getByText(/Start with a report/)).toBeInTheDocument();
+    expect(acquire).not.toHaveBeenCalled();
+  });
+  it("keeps request diagnostics out of reporting while failures remain actionable", async () => {
+    replaceCreditReport(await report());
+    const job = { name: "FeatureDetailsPerResource", range: { startDate: "2026-11-01", endDate: "2026-11-02" }, phase: "ready", operationId: "completed-operation" } as const;
+    saveReportJob(job);
+    renderPage(false, false);
+    expect(screen.queryByText(/Operation ID:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Report acquisition status" })).not.toBeInTheDocument();
+    act(() => saveReportJob({ ...job, phase: "failed" }, "Synthetic request failure"));
+    fireEvent.click(screen.getByRole("button", { name: "View report requests" }));
+    expect(screen.getByText("Synthetic request failure")).toBeInTheDocument();
+    expect(screen.getByText("Operation ID: completed-operation")).toBeInTheDocument();
+    expect(acquire).not.toHaveBeenCalled();
+    act(() => saveReportJob(job));
+  });
+  it("preserves direct links to capture management", async () => {
+    replaceCreditReport(await report());
+    renderPage(false, false, "/cost-controls/power-platform?workspace=captures");
+    expect(screen.getByRole("heading", { name: "Power Platform credit usage" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to report" })).toBeInTheDocument();
     expect(acquire).not.toHaveBeenCalled();
   });
   it("requires exact confirmation before sequentially requesting both Daily report types", async () => {
@@ -72,7 +125,7 @@ describe("Power Platform credit usage", () => {
     await waitFor(() => expect(acquire).toHaveBeenCalledTimes(2));
     expect(acquire.mock.calls.map(([options]) => options.name)).toEqual(["BillingDetailsPerEnvironment", "FeatureDetailsPerResource"]);
     expect(await screen.findByRole("tab", { name: "Environment billing (loaded)" })).toHaveAttribute("aria-selected", "true");
-    await screen.findByText(/Capacity-pack and pay-as-you-go values describe/);
+    await screen.findByText("Report areas and available detail: Environment funding");
     expect(getCreditReports()).toHaveLength(2);
   });
   it("does not submit the second report after a first failure and preserves the previous successful snapshot", async () => {

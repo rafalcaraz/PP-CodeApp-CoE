@@ -30,6 +30,7 @@
     "@fluentui/react-icons": "^2.0.327",
     "@microsoft/power-apps": "^1.6.0",
     "@ppcoe/api-explorer": "file:../packages/api-explorer",
+    "exceljs": "^4.4.0",
     "fflate": "^0.8.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

@@ -10,6 +10,7 @@ import { CREDIT_REPORT_DIMENSIONS, CREDIT_REPORT_VIEWS } from "../../data/dashbo
 import { ErrorPane } from "../Status";
 import { ConsumptionLine, ConsumptionRanking, ConsumptionTrend } from "./ConsumptionCharts";
 import { ConsumptionFamily } from "./ConsumptionFamily";
+import { CreditChartView } from "./CreditChartView";
 import { useCreditStyles } from "./styles";
 import type { CreditDashboardSource } from "./useCreditDashboard";
 import { formatApiError } from "../../shared/api-explorer/schema";
@@ -98,7 +99,7 @@ function CreditReportTileBody({ tile, source }: { tile: DashboardTile; source: C
   }
   const data = analysis.data;
   if (!data || !config) return null;
-  if (!selected.length && (config.view !== "rolling30" || !data.buckets.some((bucket) => bucket.total !== null))) return <Text>No reported activity matches the reporting controls. Reset or adjust the filters; absent activity is not inferred as zero.</Text>;
+  if (!selected.length && config.view !== "family" && (config.view !== "rolling30" || !data.buckets.some((bucket) => bucket.total !== null))) return <Text>No reported activity matches the reporting controls. Reset or adjust the filters; absent activity is not inferred as zero.</Text>;
   const rowCount = config.view === "allocations" ? data.snapshots.length : data.groups.length;
   const visibleRows = Math.min(rowCount, pageSize + expandedRows);
   function drill(group: ConsumptionTotal, dimension: ConsumptionDimension) {
@@ -106,9 +107,9 @@ function CreditReportTileBody({ tile, source }: { tile: DashboardTile; source: C
     if (dimension === "environment") source.change({ environmentId: group.key });
     else if (dimension === "resource") source.change({ resourceKey: group.key });
     else if (dimension === "group") source.change({ group: group.key });
-    else if (dimension === "family") source.change({ family: group.key, resourceKey: undefined });
+    else if (dimension === "family") source.change({ family: group.key, resourceKey: undefined, environmentId: undefined, environmentIds: undefined });
     else if (group.key) {
-      const key = { Product: "product", Feature: "feature", ScenarioName: "scenarioName", Channel: "channel", LLMModel: "model", ToolUsed: "tool" }[dimension];
+      const key = { Product: "product", Feature: "feature", ScenarioName: "scenarioName", Channel: "channel", LLMModel: "model", ToolUsed: "tool", KnowledgeSources: "knowledgeSource" }[dimension];
       source.change({ [key]: group.key });
     }
   }
@@ -116,7 +117,7 @@ function CreditReportTileBody({ tile, source }: { tile: DashboardTile; source: C
   const metricLabel = config.metric === "billed" ? labels.first : config.metric === "nonbilled" ? labels.second : "Total reported credits";
   function familyDrill(patch: Partial<ConsumptionFilter>) {
     const range = projection.range;
-    source.change({ ...patch,
+    source.drillFamily({ ...patch,
       startDate: patch.startDate && range && patch.startDate < range.startDate ? range.startDate : patch.startDate,
       endDate: patch.endDate && range && patch.endDate > range.endDate ? range.endDate : patch.endDate,
     });
@@ -127,13 +128,12 @@ function CreditReportTileBody({ tile, source }: { tile: DashboardTile; source: C
     </div>}
     {config.view === "trend" && <ConsumptionTrend compact buckets={data.buckets} funding={funding} metric={config.metric} />}
     {(config.view === "line" || config.view === "rolling30") && <ConsumptionLine buckets={data.buckets} funding={funding} metric={config.metric} rolling={config.view === "rolling30"} />}
-    {config.view === "ranking" && <>
-      <ConsumptionRanking compact groups={data.chartGroups} funding={funding} metric={config.metric} onSelect={(group) => drill(group, config.dimension || "environment")} />
-      <details className={baseStyles.disclosure}><summary>View values and drill down</summary>
+    {config.view === "ranking" && <CreditChartView label={`${tile.title} breakdown`}
+      chart={<ConsumptionRanking compact groups={data.chartGroups} funding={funding} metric={config.metric} onSelect={(group) => drill(group, config.dimension || "environment")} />}
+      table={<div className={styles.list}>
         {data.chartGroups.map((group) => <Button key={group.key} className={styles.button} appearance="subtle" disabled={group.key === "__other__"}
           onClick={() => drill(group, config.dimension || "environment")}>{group.label}: {creditAmount(config.metric === "billed" ? group.first : config.metric === "nonbilled" ? group.second : group.total)}</Button>)}
-      </details>
-    </>}
+      </div>} />}
     {config.view === "table" && <>
       <div className={tileStyles.tableWrap} tabIndex={0} role="region" aria-label={`${tile.title} table scroll area`}>
         <table className={baseStyles.table} aria-label={tile.title}><thead><tr>
@@ -160,7 +160,14 @@ function CreditReportTileBody({ tile, source }: { tile: DashboardTile; source: C
                   : source.appInventoryStatus === "error" ? "App name matching failed. Retry above."
                   : "Match managed app inventory above to resolve the app name."}
               </div>}
-              {config.dimension === "resource" && !appResource && <div className={styles.muted}>{resource?.environmentName}</div>}</td>
+              {config.dimension === "resource" && !appResource && <div className={styles.muted}>{resource?.environmentName}
+                <details><summary>Identity</summary>
+                  <div>{resource?.source.cells.ResourceID || "Resource ID not reported"}</div>
+                  <div>{resource?.schemaName || (resource?.inventoryMatch === "notAttempted" ? "Agent matching not run"
+                    : resource?.inventoryMatch === "ambiguous" ? "Conflicting agent identities"
+                    : resource?.inventoryMatch === "schemaMissing" ? "Matched agent; schema not available" : "No verified agent match")}</div>
+                </details>
+              </div>}</td>
               {appResource && <><td className={baseStyles.td}>{resource?.environmentName}</td>
                 <td className={mergeClasses(baseStyles.td, tileStyles.resource)}>{resource?.source.cells.ResourceID?.trim() || "Not reported"}</td></>}
               {config.metric !== "nonbilled" && <td className={baseStyles.td}>{creditAmount(group.first)}</td>}
@@ -170,7 +177,9 @@ function CreditReportTileBody({ tile, source }: { tile: DashboardTile; source: C
       </div>
     </>}
     {config.view === "family" && (source.filter.family
-      ? <ConsumptionFamily compact rows={projection.selected} inventory={source.inventory} family={source.filter.family} buckets={data.buckets} metric={config.metric} onDrill={familyDrill} />
+      ? <ConsumptionFamily key={source.filter.family} rows={projection.rows} inventory={source.inventory} family={source.filter.family}
+        report={projection.report} filter={source.filter} metric={config.metric} onChange={source.change} onDrill={familyDrill}
+        stageLabels={source.stageLabels} onStageLabels={source.setStageLabels} />
       : <Text className={baseStyles.empty}>Choose a matched schema in Data &amp; filters to compare its environments.</Text>)}
     {config.view === "allocations" && <div className={tileStyles.tableWrap} tabIndex={0} role="region" aria-label="Allocation snapshots scroll area">
       <table className={baseStyles.table} aria-label={tile.title}><thead><tr>{["Environment", "Latest reported day", "Entitlement", "Billing policy", "Allocated credits"].map((label) =>

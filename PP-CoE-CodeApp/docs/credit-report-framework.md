@@ -43,7 +43,8 @@ canvas. `data/dashboardCreditReports.ts` defines its template and persisted tile
 configuration; `components/credit-reports/` owns report controls, the dashboard-local
 source, report tile editor and renderers. `data/dashboardCreditInventory.ts` is
 the explicit current-inventory read adapter. `ConsumptionDashboard.tsx` remains
-the compact compatibility experience in CoE's credit-report feature. Both entry points reuse
+the primary reporting home in CoE's credit-report feature. Editable dashboards
+are optional customization, not a prerequisite for investigating usage. Both entry points reuse
 shared projections and charts; neither defines capture reconciliation policy or
 imports from a sibling feature.
 
@@ -425,6 +426,70 @@ feature detail pages and configurable dashboard tiles remains future work.
 
 ## Consumption & Value
 
+### Report areas and progressive disclosure
+
+The primary view starts with readable credit totals, an adaptive timeline and
+ranked drivers. **Report details** consolidates provenance, coverage, methodology
+and field availability. It shows which source columns were supplied,
+how many rows populate each area, and what the fields support. Missing columns
+and blank cells remain distinct from explicit zero and signed adjustments.
+Product, feature and scenario describe reported usage; channel, tool, model and
+knowledge-source detail is available only where supplied.
+
+**Manage data** owns requests, resume/recovery, uploads, captures, retention and
+downloads. Active or failed requests have a concise status linking back there;
+completed operation IDs do not interrupt analysis. Existing `workspace=captures`
+links still open management. **Customize dashboard** creates an optional editable
+dashboard without changing existing saved dashboards.
+
+Charts have local **Chart / Table** switches, rather than duplicated expandable
+values. Table mode is scroll-bounded and follows the chart's period and filters.
+Displayed credit amounts are rounded consistently; **Inspect original rows**
+exposes unchanged CSV cells and winning-day provenance.
+Resource consumption and environment funding remain independent report views.
+Neither view establishes currency, license coverage, per-user usage or ROI.
+
+### Agent deployment comparison
+
+On the primary report, open a reported workload and explicitly match current
+inventory. **Compare deployments** appears only for an exact resolved current
+agent schema; a giant schema selector is not part of the primary journey.
+The optional editable dashboard retains its schema-family controls.
+The environment checklist includes
+both reported instances and matching current-inventory deployments. Deselect or
+reselect environments without losing the comparison. An empty selection means
+no environments selected, not zero consumption; an inventory-only deployment
+shows no reported activity rather than invented zero usage.
+
+Optional temporary environment labels accept Dev, Test, UAT, Prod or other text.
+Labels are presentation-only, can repeat, and do not infer an ALM pipeline,
+authoring effort, runtime or historical stage. Labels and selections are local
+to the current dashboard session and reset when its report scope changes.
+
+The selected set drives resource-credit totals, time-period lines, environment
+rankings, monthly comparisons and feature/scenario/resource/channel/tool/model/
+knowledge-source breakdowns. Small multiples share a vertical scale and follow
+the selected grain in the primary report.
+**Inspect environment** focuses one deployment; **Back to selected environments**
+returns to the selected set. Monthly cells drill into an environment and month;
+**Back to environment comparison** restores the prior period and selection.
+The multi-environment selection does not filter the independent funding report.
+
+Original-row evidence retains reported names and identifiers, UTC dates and
+the winning loaded capture for each day. Current inventory identity is not
+verified historical identity. Exact agent and AppStudio matching use the
+existing verified joins; generic flow matching and cross-environment app/flow
+lineage remain unavailable rather than guessed from names.
+
+### Later monetary cost and value evidence
+
+Credit consumption is the implemented measure. Actual monetary reporting needs
+authoritative invoiced charges, currency, billing period and scope before any
+conversion or reconciliation is offered. Estimates must be separately labeled
+with their pricing assumptions and effective dates. ROI additionally needs
+evidence of outcomes, a comparable baseline and attributable implementation/
+operating costs; credits alone cannot establish savings or value.
+
 ### Editable Dashboard template
 
 Open **Dashboards > New dashboard menu > From template: Consumption & Value**.
@@ -454,7 +519,7 @@ The compact date/period/environment toolbar applies UTC dates and environment
 to consumption and funding. **Data & filters** reveals scope selection,
 advanced filters and a single About reports/coverage disclosure instead of
 repeating setup instructions, headings and caveats in every tile. Chart values
-remain available through disclosures; table tiles use the Estate-style **Show
+remain available through local **Chart / Table** switches; table tiles use the Estate-style **Show
 more** flow with an initial row count selectable in the editor.
 The consumption tenant scope and funding tenant scope are independently explicit.
 Product, feature, search, resource, current group and schema-family filters apply
@@ -535,20 +600,73 @@ Allocation snapshot tables expose all environment/entitlement/policy rows via Sh
 including duplicate rows on the latest day. Funding does not expose resource,
 feature, schema or current-group attribution unavailable in its report.
 
-### Compact compatibility experience
+### Maker-ready agent Excel reports
 
-The existing experience inside Power Platform credit usage offers:
+**Create maker report** is available from resource reporting, workload quick
+inspection, full analysis and deployment comparison. The guided dialog selects
+an agent/member cohort, environments and inclusive UTC dates, then previews
+the selection before downloading a styled `.xlsx` file locally.
 
-- **Overview:** billed/nonbilled totals, reported resource/environment counts,
+Search covers reported/current names, current schema and resource ID. Schema
+and inventory-only candidates require the existing explicit current-inventory
+match; opening a report does not call inventory or generate fresh service
+reports. Exact current-schema equality suggests family candidates, not verified
+ALM lineage. Historical/unmatched reported entries may be manually added, with
+operator-provided membership retained in the workbook. Names never establish
+membership, and identities remain environment-qualified.
+
+The export includes **all activity for confirmed members, environments and
+dates**, ignoring discovery text and analytical feature/channel/model filters.
+The review shows the actual included cohort. It never allocates environment
+capacity/PAYG facts to agents or mixes the two report types. Mixed reported
+tenants are rejected; unknown-tenant captures retain their explicit unverified
+scope instead of being silently combined.
+
+The workbook contains Summary, Members, Environments, Trends, Usage breakdowns,
+Source rows, and Sources and notes sheets. Available product, feature, scenario,
+channel, model, tool, knowledge-source, harness and resource-type dimensions are
+alternative views of the same credits, not additive totals across dimensions.
+Multi-value source strings remain intact. Daily trends and the selected
+weekly/monthly grouping preserve missing activity and partial report-day
+coverage. Current inventory with no reported activity is not a zero.
+
+Only selected winning rows and contributing capture provenance are included,
+not entire source CSVs or unrelated environments' usage. Original numeric/ID
+strings and additional source columns remain literal text in Source rows;
+analytical credits are numeric cells. Formula-like source strings are not
+executed as formulas or external links. Signed adjustments are retained.
+Excel row limits cause sheet splitting; oversized columns/cells fail explicitly
+instead of silently truncating data.
+
+ExcelJS is loaded only when downloading. Generation stays in the browser,
+with no external processing/upload service. Inputs changing while the dialog
+is open require closing and reopening it; errors retain selections for retry.
+Review the workbook before sending it: it includes resource/environment
+identifiers and selected report details. Downloading does not send anything,
+identify a maker recipient, schedule reports or publish the app.
+
+### Primary reporting experience
+
+Power Platform credit usage is the main reporting home:
+
+- **Overview:** billed/nonbilled totals,
   nonbilled mix, largest-resource concentration and top environment bars.
-- **Consumption explorer:** total/billed/nonbilled ranking, environment/resource/
-  product/feature/channel/model/tool grouping, composable date/category/search
-  filters, resource detail and feature drilldown. Current environment-group and
-  schema-family grouping becomes available after inventory matching.
-- **Agent families:** exact-schema candidates across environment-scoped matched
-  resource IDs, monthly grouped environment columns and a paginated activity
-  matrix. Selecting a cell drills into its environment/month with the existing
-  date bounds respected.
+- **Workloads:** a searchable, paginated list of reported resource entries,
+  including historical/unmatched entries. Search covers reported/current names,
+  environments, IDs and schemas. Selecting an entry opens quick inspection beside
+  the list (replacing it on narrow screens), with totals, a trend and Previous/Next
+  navigation. Close or Escape returns focus to the selected entry. Open workload
+  analysis leads to feature/technical drivers and original rows; its return path
+  restores the list filters, expanded rows, selection and scroll position.
+  Reported identity and current identity/retrieval time stay separately labeled.
+  Exact environment-qualified IDs keep repeated display names separate.
+  Status distinguishes report-only, current match, no current match, unavailable
+  schema, conflicting identity and incomplete reported identity. Matching-source
+  labels distinguish agent inventory from supported AppStudio managed-app
+  inventory. No current match is not proof of deletion.
+- **Deployment comparison** is a supported workload drill-down, not a primary
+  schema-first tab. Monthly matrix cells drill into their environment/month with
+  the selected date bounds respected.
 - **Funding:** a separate report scope and filter state, capacity/PAYG trends,
   environment ranking and latest allocation-day rows by environment/entitlement/
   policy. Allocation duplicates on that latest day are retained, never summed.
@@ -557,14 +675,25 @@ Every view reconciles captures before filtering; it does not add capture
 snapshots together. Resource/funding classifications and consumption/billing
 date bases differ and totals are **not expected to reconcile**. Switching to
 Funding never carries feature/model/resource filters into billing facts.
+Overview, Workloads and Funding retain their independent investigation context
+when switching views. Deployment comparison provides a return to the originating
+workload analysis. Manage data does not discard the open report investigation.
+The reporting period and metric stay visible; **Period and view options**
+reveals date, metric and grouping controls when needed.
 
 Daily, Monday-UTC weekly and monthly trends include missing periods as null,
-not zero. Partial calendar periods carry an asterisk and a reported/calendar-day
+not zero. The primary report defaults to **Auto**: inclusive ranges through
+14 days use Daily, 15–90 use Weekly, and longer ranges use Monthly. The selector
+shows Auto's effective choice; manual choices persist through filter changes.
+Concrete native tile overrides and persisted tile contracts are unchanged.
+Partial calendar periods carry an asterisk and a reported/calendar-day
 table. Report-day presence is not proof of complete resource coverage. Filters
 are local; report arrival updates the view without new generation calls.
 Rankings use the selected metric, preserve negative adjustments and include
 Other in chart totals. Percentage mix is disabled for signed adjustment rows;
 zero or negative cohorts do not produce misleading concentration percentages.
+Percentage series use complementary, chart-only shares with a fixed 0–100% axis
+and readable ticks; floating-point overshoot never expands the percentage axis.
 Numbers are rounded for display, with very small nonzero values retained;
 originals and Capture analysis retain greater numeric detail.
 
@@ -645,8 +774,9 @@ Tests:
 | `shared/credit-reports/collection.test.ts` | Daily replacement, disjoint/absent days, load-time ties, tenant isolation, presets, compatibility store, ZIP bytes/quoting/provenance |
 | `features/cost-controls/PowerPlatformCredits.test.tsx` | Billing-first requests, confirmation, presets/manual edits, import, scope modes, local filters, cache notice and exports |
 | `shared/credit-reports/persistence.test.ts` | Reparsed originals, retained priority/IDs, validated tenant assignment and atomic restoration validation |
-| `shared/credit-reports/consumption.test.ts` | Environment-scoped identities, filtering, signed totals, metric ranking, Other, weekly/monthly coverage, latest funding snapshots |
-| `features/cost-controls/ConsumptionDashboard.test.tsx` | Overview/resource drilldown, isolated funding, explicit inventory matching, family matrix drilldown and reactive reconciliation |
+| `shared/credit-reports/consumption.test.ts` | Environment-scoped reported/current identities, matching states, Auto boundaries, complementary shares, filtering, signed totals, metric ranking, Other, UTC coverage and funding snapshots |
+| `components/credit-reports/ConsumptionCharts.test.tsx` | Fixed percentage axis/tick formatting, normalized chart-only shares and original credit amounts in Table mode |
+| `features/cost-controls/ConsumptionDashboard.test.tsx` | Name-first workload drill-down, historical/unmatched entries, separate AppStudio matching, Auto/manual periods, isolated funding, deployment matrix and reactive reconciliation |
 | `data/dashboardCreditInventory.test.ts` | Complete token/offset paging, nonadvancing pages, read failure and cancellation |
 | `features/dashboards/DashboardDetail.test.tsx` | Native report controls, reconciliation, separate funding, persisted tile edits/duplicate/move/add, family matching and bounded drilldown, empty/errors and allocation pagination |
 | `data/dashboardTemplates.test.ts` | Fresh report template tile IDs, populated tab layout, perspective isolation and persisted configuration alongside existing Estate templates |
