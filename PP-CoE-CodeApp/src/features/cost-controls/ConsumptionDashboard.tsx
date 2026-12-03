@@ -366,7 +366,7 @@ function ConsumptionWorkspace({ report, view, onView, active }: {
             Largest resource: {data.resources[0].label} / {(data.concentration * 100).toFixed(1)}% of the selected metric. Inspect resource
           </Button>}
         </div>}
-        {view !== "families" && (view !== "explorer" || selectedResource) && <><Checkbox label="Show percentage mix" checked={share && metric === "total" && !data.negative} disabled={metric !== "total" || data.negative}
+        {view !== "families" && (view !== "explorer" || selectedResource || filter.family) && <><Checkbox label="Show percentage mix" checked={share && metric === "total" && !data.negative} disabled={metric !== "total" || data.negative}
           onChange={(_, value) => setShare(value.checked === true)} />
         <ConsumptionTrend buckets={data.buckets} metric={metric} funding={funding} share={share && metric === "total" && !data.negative} /></>}
         {view === "families" ? <>
@@ -378,7 +378,7 @@ function ConsumptionWorkspace({ report, view, onView, active }: {
               const endDate = data.range && patch.endDate && patch.endDate > data.range.endDate ? data.range.endDate : patch.endDate;
               setComparisonReturn(filter); change({ ...patch, startDate, endDate }); setDimension("Feature"); onView("explorer");
             }} /> : <Text>Choose a workload with a current schema match to compare deployments.</Text>}
-        </> : view === "explorer" && !selectedResource ? null : <>
+        </> : view === "explorer" && !selectedResource && !filter.family ? null : <>
           <div className={styles.spread}><Text as="h3" size={400} weight="semibold">{view === "overview" ? "Where consumption is concentrated" : "Consumption breakdown"}</Text>
             {view !== "overview" && <Field label="Explore consumption by"><Select value={dimension} onChange={(_, next) => {
               if (dimensions.some((entry) => entry.value === next.value)) { setDimension(next.value as ConsumptionDimension); setPage(0); }

@@ -134,6 +134,12 @@ describe("Consumption & Value", () => {
     expect(workspace().getByLabelText("Analysis from UTC")).toHaveValue("2026-10-25");
     expect(workspace().getByLabelText("Analysis through UTC")).toHaveValue("2026-10-31");
     expect(workspace().getByLabelText("Consumption summary")).toHaveTextContent(/Total reported credits\s*50/);
+    expect(screen.getByLabelText("Explore consumption by")).toHaveValue("Feature");
+    expect(screen.getByRole("region", { name: "Consumption timeline" })).toBeVisible();
+    fireEvent.click(within(screen.getByRole("region", { name: "Consumption breakdown" })).getByRole("tab", { name: "Table" }));
+    const breakdown = screen.getByRole("table", { name: "Consumption explorer breakdown" });
+    expect(breakdown).toHaveTextContent("Answers");
+    expect(breakdown).not.toHaveTextContent("Tools");
   });
   it("reconciles overlapping captures before charting and updates when captures arrive", async () => {
     await load(); mount();
