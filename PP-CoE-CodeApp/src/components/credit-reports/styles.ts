@@ -8,6 +8,7 @@ export const useCreditStyles = makeStyles({
   coverage: { color: tokens.colorNeutralForeground2, maxWidth: "85ch" },
   chart: { width: "100%", height: "280px", minWidth: 0 },
   chartHost: { width: "100%", minWidth: 0 },
+  values: { maxHeight: "420px", overflow: "auto", minWidth: 0 },
   rankingChart: { width: "100%", height: "360px", minWidth: 0 },
   tableWrap: { overflowX: "auto", maxWidth: "100%" },
   table: {
@@ -18,5 +19,12 @@ export const useCreditStyles = makeStyles({
     "& caption": { textAlign: "left", paddingBlock: tokens.spacingVerticalS, fontWeight: tokens.fontWeightSemibold },
   },
   fields: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: tokens.spacingHorizontalM },
+  sourceColumn: { fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground2, whiteSpace: "normal", overflowWrap: "anywhere" },
+  comparisonGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: tokens.spacingHorizontalL },
+  environmentList: { maxHeight: "360px", overflowY: "auto", border: `1px solid ${tokens.colorNeutralStroke2}`, padding: tokens.spacingHorizontalM, margin: 0, minWidth: 0 },
+  environment: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(100px, 160px) auto", gap: tokens.spacingHorizontalS, alignItems: "center",
+    paddingBlock: tokens.spacingVerticalS, borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+    "@media (max-width: 600px)": { gridTemplateColumns: "minmax(0, 1fr)", gap: tokens.spacingVerticalXS },
+  },
   button: { alignSelf: "flex-start", whiteSpace: "normal", textAlign: "left", justifyContent: "flex-start", overflowWrap: "anywhere" },
 });

@@ -7,8 +7,21 @@ export const creditLabels = (funding: boolean) => funding
   ? { first: "Capacity-pack credits consumed", second: "PAYG credits consumed" }
   : { first: "Billed credits", second: "Nonbilled credits" };
 export type ConsumptionGrain = "day" | "week" | "month";
+export type ConsumptionGrainMode = ConsumptionGrain | "auto";
+export function resolveConsumptionGrain(mode: ConsumptionGrainMode, range: ReportRange | null): ConsumptionGrain {
+  if (mode !== "auto") return mode;
+  if (!range) return "day";
+  consumptionRange([], range);
+  const days = Math.round((Date.parse(range.endDate) - Date.parse(range.startDate)) / 86_400_000) + 1;
+  return days <= 14 ? "day" : days <= 90 ? "week" : "month";
+}
+export function consumptionPercentages(first: number | null, second: number | null): [number | null, number | null] {
+  if (first === null || second === null || first < 0 || second < 0 || !Number.isFinite(first + second) || first + second <= 0) return [null, null];
+  const share = Math.min(100, Math.max(0, first / (first + second) * 100));
+  return [share, 100 - share];
+}
 export const MANAGED_APP_SCENARIO = "CopilotStudio_AppStudio";
-export type ConsumptionDimension = "environment" | "resource" | "family" | "group" | "Product" | "Feature" | "ScenarioName" | "Channel" | "LLMModel" | "ToolUsed";
+export type ConsumptionDimension = "environment" | "resource" | "family" | "group" | "Product" | "Feature" | "ScenarioName" | "Channel" | "LLMModel" | "ToolUsed" | "KnowledgeSources";
 export interface ConsumptionIdentity {
   environmentId: string;
   resourceId: string;
@@ -35,12 +48,14 @@ export interface ManagedAppConsumptionInventory {
 }
 export interface ConsumptionFilter extends Partial<ReportRange> {
   environmentId?: string;
+  environmentIds?: readonly string[];
   resourceKey?: string;
   family?: string;
   group?: string;
   product?: string;
   feature?: string;
   scenarioName?: string;
+  knowledgeSource?: string;
   channel?: string;
   model?: string;
   tool?: string;
@@ -50,6 +65,7 @@ export interface ConsumptionRow {
   source: CreditReportRow;
   resourceKey: string;
   resourceName: string;
+  currentResourceName?: string;
   schemaName: string;
   environmentName: string;
   groupKey: string;
@@ -84,6 +100,22 @@ export const resourceKey = (environmentId: string | null, id: string) =>
   JSON.stringify([environmentId?.trim().toLowerCase() || null, id.trim().toLowerCase()]);
 const dayMs = 86_400_000;
 
+export function consumptionFamilyEnvironments(rows: readonly ConsumptionRow[], inventory: ConsumptionInventory | undefined, family: string) {
+  const environments = new Map<string, string>();
+  const schema = family.trim().toLowerCase();
+  for (const agent of inventory?.agents ?? []) {
+    if (agent.schemaName.trim().toLowerCase() !== schema || !agent.environmentId.trim()) continue;
+    const id = agent.environmentId.trim().toLowerCase();
+    environments.set(id, inventory?.environments.find((env) => env.id.trim().toLowerCase() === id)?.name || id);
+  }
+  for (const row of rows) {
+    if (row.schemaName !== schema || !row.source.environmentId) continue;
+    environments.set(row.source.environmentId, row.environmentName);
+  }
+  return [...environments].map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
 export function prepareConsumptionRows(rows: readonly CreditReportRow[], inventory?: ConsumptionInventory, appInventory?: ManagedAppConsumptionInventory): ConsumptionRow[] {
   const agents = new Map<string, ConsumptionIdentity | null>();
   for (const agent of inventory?.agents ?? []) {
@@ -114,7 +146,8 @@ export function prepareConsumptionRows(rows: readonly CreditReportRow[], invento
     return {
       source, resourceKey: key,
       resourceName: app?.name.trim() || resourceName || id || (isApp ? "App ID not reported" : "Resource not reported"),
-      schemaName: agent?.schemaName.trim().toLowerCase() || "",
+      currentResourceName: (isApp ? app?.name.trim() : agent?.name.trim()) || "",
+      schemaName: !isApp ? agent?.schemaName.trim().toLowerCase() || "" : "",
       environmentName: source.environmentName || env?.name || source.environmentId || "Environment not reported",
       groupKey: env?.groupId.toLowerCase() || "",
       groupName: env?.groupName || env?.groupId || "Ungrouped / not resolved",
@@ -127,22 +160,57 @@ export function prepareConsumptionRows(rows: readonly CreditReportRow[], invento
 
 export function filterConsumptionRows(rows: readonly ConsumptionRow[], filter: ConsumptionFilter) {
   const search = filter.search?.trim().toLowerCase();
+  const environments = filter.environmentIds && new Set(filter.environmentIds);
   return rows.filter((row) =>
     (!filter.startDate || row.source.date >= filter.startDate) &&
     (!filter.endDate || row.source.date <= filter.endDate) &&
     (!filter.environmentId || row.source.environmentId === filter.environmentId) &&
+    (!environments || (row.source.environmentId !== null && environments.has(row.source.environmentId))) &&
     (!filter.resourceKey || row.resourceKey === filter.resourceKey) &&
     (!filter.family || row.schemaName === filter.family) &&
     (filter.group === undefined || row.groupKey === filter.group) &&
     (!filter.product || row.source.cells.Product === filter.product) &&
     (!filter.feature || row.source.cells.Feature === filter.feature) &&
     (!filter.scenarioName || row.source.cells.ScenarioName?.trim() === filter.scenarioName) &&
+    (!filter.knowledgeSource || row.source.cells.KnowledgeSources === filter.knowledgeSource) &&
     (!filter.channel || row.source.cells.Channel === filter.channel) &&
     (!filter.model || row.source.cells.LLMModel === filter.model) &&
     (!filter.tool || row.source.cells.ToolUsed === filter.tool) &&
-    (!search || [row.schemaName, row.resourceName, row.environmentName, ...Object.values(row.source.cells)]
+    (!search || [row.schemaName, row.resourceName, row.currentResourceName || "", row.environmentName, ...Object.values(row.source.cells)]
       .some((value) => value.toLowerCase().includes(search))));
 }
+
+export function reportedWorkloads(rows: readonly ConsumptionRow[], metric: ConsumptionMetric) {
+  const grouped = new Map<string, ConsumptionRow[]>();
+  for (const row of rows) {
+    const records = grouped.get(row.resourceKey);
+    if (records) records.push(row); else grouped.set(row.resourceKey, [row]);
+  }
+  return groupConsumption(rows, "resource", metric).map((total) => {
+    const records = grouped.get(total.key);
+    if (!records?.length) throw new Error("Reported workload identity could not be resolved.");
+    const latest = records.reduce((a, b) => b.source.date > a.source.date ? b : a);
+    const complete = !!latest.source.environmentId && !!latest.source.cells.ResourceID?.trim();
+    const sources = new Set(records.map((row) => row.source.cells.ScenarioName?.trim() === MANAGED_APP_SCENARIO ? "Managed-app inventory" : "Agent inventory"));
+    const states = new Set(records.map((row) => row.source.cells.ScenarioName?.trim() === MANAGED_APP_SCENARIO ? row.managedAppMatch : row.inventoryMatch));
+    const status = !complete ? "incomplete" : states.size === 1 && (sources.size === 1 || states.has("notAttempted")) ? [...states][0] : "ambiguous";
+    const schemas = [...new Set(records.map((row) => row.schemaName).filter(Boolean))];
+    const reportedName = latest.source.cells.ResourceName?.trim() || "";
+    return {
+      ...total, name: reportedName.toLowerCase() === MANAGED_APP_SCENARIO.toLowerCase()
+        ? latest.source.cells.ResourceID || "App ID not reported" : reportedName || latest.source.cells.ResourceID || "Resource not reported",
+      environmentName: latest.environmentName, environmentId: latest.source.environmentId,
+      resourceId: latest.source.cells.ResourceID?.trim() || "", status,
+      inventorySource: sources.size === 1 ? [...sources][0] : "Multiple inventory sources",
+      currentNames: [...new Set(records.map((row) => row.currentResourceName).filter((name): name is string => !!name))],
+      reportedNames: [...new Set(records.map((row) => row.source.cells.ResourceName).filter(Boolean))],
+      schemaName: complete && status === "matched" && schemas.length === 1 ? schemas[0] : "",
+      firstDate: records.reduce((date, row) => row.source.date < date ? row.source.date : date, latest.source.date),
+      lastDate: latest.source.date,
+    };
+  });
+}
+export type ReportedWorkload = ReturnType<typeof reportedWorkloads>[number];
 
 function add(total: ConsumptionTotal, row: CreditReportRow) {
   total.first += row.first; total.second += row.second;

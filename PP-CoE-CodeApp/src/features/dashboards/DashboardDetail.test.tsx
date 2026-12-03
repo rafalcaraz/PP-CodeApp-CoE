@@ -1,5 +1,5 @@
 import "../../test/configurationStore";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { createDashboardFromTemplate, getDashboard } from "../../data/dashboards
 import { consumptionDashboardLayout, managedAppConsumptionLayout, newCreditReportTile } from "../../data/dashboardCreditReports";
 import { clearCreditReports, readCreditReport, retainCreditReport, type ConsumptionInventory, type ManagedAppConsumptionInventory } from "../../shared/credit-reports";
 import { DashboardDetail } from "./DashboardDetail";
+import { useCreditDashboard } from "../../components/credit-reports/useCreditDashboard";
 
 const { match, appMatch, query } = vi.hoisted(() => ({ match: vi.fn(), appMatch: vi.fn(), query: vi.fn() }));
 vi.mock("../../data/dashboardCreditInventory", () => ({ loadConsumptionInventory: match, loadManagedAppConsumptionInventory: appMatch }));
@@ -49,6 +50,51 @@ beforeEach(() => {
 afterEach(() => { cleanup(); clearCreditReports(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 describe("Native Consumption & Value dashboard", () => {
+  it("clears comparison state when removing captures automatically selects another tenant scope", async () => {
+    await load();
+    const { result } = renderHook(() => useCreditDashboard(false));
+    act(() => {
+      result.current.source.change({ family: "prefix_sample", environmentIds: ["dev"] });
+      result.current.source.setStageLabels({ dev: "Dev" });
+    });
+    act(() => result.current.source.drillFamily({ environmentId: "dev", startDate: "2026-10-01" }));
+    expect(result.current.source.comparisonReturn).toBeDefined();
+    await act(async () => { clearCreditReports(); await load(csv.replaceAll("tenant-a", "tenant-b")); });
+    expect(result.current.source.filter).toEqual({});
+    expect(result.current.source.stageLabels).toEqual({});
+    expect(result.current.source.comparisonReturn).toBeUndefined();
+  });
+  it("shares comparison selection across resource tiles, preserves funding and restores a monthly drill", async () => {
+    await load(); await load(billing);
+    const layout = consumptionDashboardLayout();
+    await mount({ ...layout, tiles: [...layout.tiles.filter((tile) => [
+      "Total reported consumption", "Schema family consumption", "Agent family across environments", "PAYG credits consumed",
+    ].includes(tile.title)), {
+      ...newCreditReportTile("consumption-families", { view: "summary" }), title: "Selected family credits",
+    }] });
+    await screen.findByRole("region", { name: "Total reported consumption" });
+    fireEvent.click(screen.getByRole("tab", { name: "Agent families" }));
+    fireEvent.click(screen.getByLabelText("This consumption scope belongs to the connected inventory tenant"));
+    fireEvent.click(screen.getByRole("button", { name: "Match report resources to inventory" }));
+    await screen.findByRole("table", { name: "Schema family consumption" });
+    fireEvent.click(within(screen.getByRole("table", { name: "Schema family consumption" })).getByRole("button", { name: "prefix_sample" }));
+    fireEvent.click(screen.getByText("Environments: 2 of 2 selected"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Production" }));
+    expect(screen.getByRole("region", { name: "Selected family credits" })).toHaveTextContent("50");
+    fireEvent.change(screen.getByLabelText("Temporary stage for Development"), { target: { value: "Dev" } });
+    fireEvent.click(within(screen.getByRole("table", { name: "Monthly reported activity by environment" })).getByRole("button", { name: "50" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to environment comparison" }));
+    expect(screen.getByLabelText("Reporting from UTC")).toHaveValue("");
+    expect(screen.getByLabelText("Temporary stage for Development")).toHaveValue("Dev");
+    fireEvent.click(screen.getByRole("tab", { name: "Funding" }));
+    expect(screen.getByRole("region", { name: "PAYG credits consumed" })).toHaveTextContent("3");
+    fireEvent.click(screen.getByRole("tab", { name: "Agent families" }));
+    fireEvent.click(screen.getByText("Environments: 1 of 2 selected"));
+    expect(screen.getByLabelText("Temporary stage for Development")).toHaveValue("Dev");
+    fireEvent.click(screen.getByRole("button", { name: "Clear environment selection" }));
+    expect(screen.getByText(/Choose at least one environment/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Selected family credits" })).toHaveTextContent("No reported activity");
+  }, 15000);
   it("adds the app tab explicitly to an existing dashboard without replacing its saved tiles", async () => {
     const original = newCreditReportTile("overview", { view: "summary" });
     const { id } = await mount({ tabs: [{ id: "overview", name: "Overview" }], tiles: [original] });
@@ -74,17 +120,17 @@ describe("Native Consumption & Value dashboard", () => {
     expect(table).toHaveTextContent("Match managed app inventory above");
     fireEvent.change(screen.getByLabelText("Reporting from UTC"), { target: { value: "2026-11-02" } });
     expect(total).toHaveTextContent("20");
-    fireEvent.click(within(screen.getByRole("region", { name: "Rolling 30-day app build credits" })).getByText("View values and coverage"));
+    fireEvent.click(within(screen.getByRole("region", { name: "Rolling 30-day app build credits" })).getByRole("tab", { name: "Table" }));
     expect(screen.getByRole("table", { name: "Rolling 30-day credits" })).toHaveTextContent("35");
     fireEvent.change(screen.getByLabelText("Reporting from UTC"), { target: { value: "" } });
     fireEvent.click(screen.getByLabelText("This consumption scope belongs to the connected inventory tenant"));
     fireEvent.click(screen.getByRole("button", { name: "Match managed apps to inventory" }));
     await waitFor(() => expect(table).toHaveTextContent("Current dev app"));
     expect(match).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole("region", { name: "App build credits by current environment group" })).getByText("View values and drill down"));
+    fireEvent.click(within(screen.getByRole("region", { name: "App build credits by current environment group" })).getByRole("tab", { name: "Table" }));
     fireEvent.click(screen.getByRole("button", { name: "Business: 15" }));
     expect(total).toHaveTextContent("15");
-    fireEvent.click(within(screen.getByRole("region", { name: "App build credits by environment" })).getByText("View values and drill down"));
+    fireEvent.click(within(screen.getByRole("region", { name: "App build credits by environment" })).getByRole("tab", { name: "Table" }));
     fireEvent.click(screen.getByRole("button", { name: "Dev: 15" }));
     fireEvent.click(within(table).getByRole("button", { name: "Current dev app" }));
     expect(screen.getByLabelText("Active reporting filters")).toHaveTextContent("Resource: Current dev app");
