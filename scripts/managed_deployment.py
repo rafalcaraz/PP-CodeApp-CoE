@@ -179,7 +179,8 @@ def snapshot(client, target):
             raise ValueError("Expected one managed app registration.")
         name = metadata[0].name.removesuffix(".meta.xml")
         installed = one(client, "canvasapp", filter=f"name eq '{name}'",
-                        select=["canvasappid", "appopenuri", "connectionreferences", "cdsdependencies"])
+                        select=["canvasappid", "appopenuri", "connectionreferences", "cdsdependencies",
+                                "databasereferences"])
         if (guid(str(installed["canvasappid"])) != guid(target["apps"][key]["appId"])
                 or target["environmentId"].lower() not in installed["appopenuri"].lower()):
             raise ValueError("Destination app registration differs from the approved identity.")
@@ -255,7 +256,8 @@ def verify_after(before, after, key, version, temporary):
     config_path.write_text(json.dumps(config), "utf-8")
     xml = ET.Element("CanvasApp")
     for element, field in (("ConnectionReferences", "connectionreferences"),
-                           ("CdsDependencies", "cdsdependencies")):
+                           ("CdsDependencies", "cdsdependencies"),
+                           ("DatabaseReferences", "databasereferences")):
         ET.SubElement(xml, element).text = current["registration"][field]
     metadata = temporary / "registration.xml"
     ET.ElementTree(xml).write(metadata, encoding="utf-8", xml_declaration=True)
