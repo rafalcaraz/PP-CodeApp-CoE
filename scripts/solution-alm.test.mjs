@@ -9,6 +9,7 @@ import { toPacPublishConfig } from "./prepare-code-app-publish.mjs";
 import { sanitizeSolution } from "./solution-snapshot.mjs";
 import { deploySolution, snapshotFingerprint } from "./deploy-solution.mjs";
 import { pullSolution } from "./pull-solution.mjs";
+import { readJsonElement } from "./verify-code-app-export.mjs";
 
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), "ppcoe alm test "));
@@ -219,6 +220,28 @@ test("refuses signed exports and literal OAuth credentials instead of allowing a
   }
 });
 
+test("sanitizes generated connector display icons but rejects signed URLs in functional metadata", () => {
+  const f = fixture();
+  try {
+    const file = path.join(f.source, "CanvasApps", "test_app.meta.xml");
+    const references = toPacPublishConfig(f.config).connectionReferences;
+    references.connector.iconUri = "https://example.test/connector-icon?sig=private";
+    writeFileSync(file, f.metadata.replace(/<ConnectionReferences>[\s\S]*?<\/ConnectionReferences>/,
+      `<ConnectionReferences>${JSON.stringify(references)}</ConnectionReferences>`));
+    sanitizeSolution(f.source);
+    const sanitized = readFileSync(file, "utf8");
+    delete references.connector.iconUri;
+    assert.deepEqual(readJsonElement(sanitized, "ConnectionReferences"), references);
+    assert.ok(!sanitized.includes("private"));
+    sanitizeSolution(f.source);
+    assert.equal(readFileSync(file, "utf8"), sanitized);
+    references.connector.downloadUrl = "https://example.test/download?sig=private";
+    writeFileSync(file, f.metadata.replace(/<ConnectionReferences>[\s\S]*?<\/ConnectionReferences>/,
+      `<ConnectionReferences>${JSON.stringify(references)}</ConnectionReferences>`));
+    assert.throws(() => sanitizeSolution(f.source), /signed URL/);
+  } finally { f.cleanup(); }
+});
+
 test("captures both package types without automatically overwriting tracked source", () => {
   const f = fixture();
   try {
@@ -279,6 +302,48 @@ test("snapshot fingerprints change when cloud metadata changes", () => {
   try {
     const before = snapshotFingerprint(f.source);
     writeFileSync(path.join(f.source, "Other", "Solution.xml"), "cloud-only change");
+    assert.notEqual(snapshotFingerprint(f.source), before);
+  } finally { f.cleanup(); }
+});
+
+test("snapshot fingerprints ignore only export-generated flow runtime names with stable identities", () => {
+  const f = fixture();
+  try {
+    const file = path.join(f.source, "CanvasApps", "test_app.meta.xml");
+    const flow = {
+      id: "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+      dependencies: ["connector"], dataSources: ["test_flow"],
+      parameterHints: { workflowEntityId: { value: "00000000-0000-0000-0000-000000000003" }, workflowName: { value: "runtime-a" } },
+      parameterHintsV2: { workflowEntityId: { value: "00000000-0000-0000-0000-000000000003" }, workflowName: { value: "runtime-a" }, invoker: { value: "connector" } },
+    };
+    const write = (value) => writeFileSync(file, f.metadata.replace(/<ConnectionReferences>[\s\S]*?<\/ConnectionReferences>/,
+      `<ConnectionReferences>${JSON.stringify({ flow: value })}</ConnectionReferences>`));
+    write(flow);
+    const original = snapshotFingerprint(f.source);
+    const regenerated = structuredClone(flow);
+    regenerated.parameterHints.workflowName.value = "runtime-b";
+    regenerated.parameterHintsV2.workflowName.value = "runtime-b";
+    write(regenerated);
+    assert.equal(snapshotFingerprint(f.source), original);
+    for (const change of [
+      (value) => { value.parameterHintsV2.workflowEntityId.value = "00000000-0000-0000-0000-000000000004"; },
+      (value) => { value.parameterHintsV2.invoker.value = "different-connector"; },
+      (value) => { value.dependencies = ["different-connector"]; },
+      (value) => { value.dataSources = ["different_flow"]; },
+      (value) => { value.id = "/providers/Microsoft.PowerApps/apis/shared_other"; },
+      (value) => { delete value.parameterHintsV2.workflowEntityId; },
+    ]) {
+      const changed = structuredClone(flow);
+      change(changed); write(changed);
+      assert.notEqual(snapshotFingerprint(f.source), original);
+    }
+    const unidentified = structuredClone(flow);
+    delete unidentified.parameterHints.workflowEntityId;
+    delete unidentified.parameterHintsV2.workflowEntityId;
+    write(unidentified);
+    const before = snapshotFingerprint(f.source);
+    unidentified.parameterHintsV2.workflowName.value = "runtime-c";
+    write(unidentified);
     assert.notEqual(snapshotFingerprint(f.source), before);
   } finally { f.cleanup(); }
 });
