@@ -98,6 +98,8 @@ describe("EnvironmentGroupDetail smoke", () => {
       ).toBeGreaterThan(0);
     });
     expect(getEnvironmentGroup).toHaveBeenCalledWith("grp-1");
+    expect(screen.getByText("Environment group ID:")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy Environment group ID" })).toBeVisible();
     expect(listEnvironmentsInGroup).toHaveBeenCalledWith("grp-1");
     expect(countResourcesByTypeForGroup).toHaveBeenCalledWith("grp-1");
     expect(screen.getByText("Last modified")).toBeInTheDocument();

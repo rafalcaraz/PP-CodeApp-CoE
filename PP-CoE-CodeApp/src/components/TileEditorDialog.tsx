@@ -306,6 +306,8 @@ interface TileEditorDialogProps {
   initialTile: DashboardTile;
   onClose: () => void;
   onSave: (tile: DashboardTile) => void;
+  saving?: boolean;
+  saveError?: string;
   managedAppsSource?: ManagedAppsEstateSource;
   refreshKey?: number;
 }
@@ -525,7 +527,7 @@ function ClausesEditorStatus({ validation }: { validation: ValidationResult }) {
   );
 }
 
-export function TileEditorDialog({ open, initialTile, onClose, onSave, managedAppsSource, refreshKey }: TileEditorDialogProps) {
+export function TileEditorDialog({ open, initialTile, onClose, onSave, managedAppsSource, refreshKey, saving, saveError }: TileEditorDialogProps) {
   const styles = useStyles();
   const [tile, setTile] = useState<DashboardTile>(initialTile);
   // Track validity of the clauses textarea. Save is disabled while invalid.
@@ -541,10 +543,14 @@ export function TileEditorDialog({ open, initialTile, onClose, onSave, managedAp
   // Snapshot of saved queries taken when the dialog opens. We don't poll —
   // the user can't add/delete saved queries from inside this dialog, so a
   // single read per open keeps the picker stable.
-  const savedQueries = useMemo<SavedQuery[]>(
-    () => (open ? listSavedQueries() : []),
-    [open]
-  );
+  const [savedQueries, setSavedQueries] = useState<SavedQuery[]>([]);
+  const [queryError, setQueryError] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (open) listSavedQueries().then((items) => { if (active) setSavedQueries(items); })
+      .catch((cause) => { if (active) setQueryError(String(cause)); });
+    return () => { active = false; };
+  }, [open]);
 
   const linkedSaved = useMemo(
     () =>
@@ -753,11 +759,12 @@ export function TileEditorDialog({ open, initialTile, onClose, onSave, managedAp
     : VIZ_TYPES;
 
   return (
-    <Dialog open={open} onOpenChange={(_e, data) => !data.open && onClose()}>
+    <Dialog open={open} onOpenChange={(_e, data) => !data.open && !saving && onClose()}>
       <DialogSurface className={styles.surface}>
         <DialogBody>
           <DialogTitle>{initialTile.title === "New tile" ? "Add tile" : "Edit tile"}</DialogTitle>
           <DialogContent>
+            {(saveError || queryError) && <Text role="alert">{saveError || queryError}</Text>}
             <div className={styles.layout}>
               <div className={styles.formCol}>
                 <div className={styles.form}>
@@ -1508,11 +1515,11 @@ export function TileEditorDialog({ open, initialTile, onClose, onSave, managedAp
             </div>
           </DialogContent>
           <DialogActions>
-            <Button appearance="secondary" onClick={onClose}>Cancel</Button>
+            <Button appearance="secondary" disabled={saving} onClick={onClose}>Cancel</Button>
             <Button
               appearance="primary"
               onClick={() => onSave(tile)}
-              disabled={isRaw && !clausesValid}
+              disabled={saving || (isRaw && !clausesValid)}
             >
               Save tile
             </Button>

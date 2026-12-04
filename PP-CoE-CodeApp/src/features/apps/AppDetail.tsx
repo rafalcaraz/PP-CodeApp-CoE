@@ -14,6 +14,7 @@ import {
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getApp, isManagedApp, shortResourceType, type AppRow } from "./data";
 import { ManagedAppDetails } from "./ManagedAppDetails";
+import { CopyableIdentifier } from "../../shared/ui/CopyableIdentifier";
 import {
   getAppAdminDetails,
   isAppAdminDetailsSupported,
@@ -156,6 +157,7 @@ function ReadyView({
         <Text size={700} weight="semibold">
           {row.displayName || row.id}
         </Text>
+        <CopyableIdentifier label="App ID" value={row.id} showLabel />
         <div className={styles.badgeRow}>
           <Badge appearance="filled" color="brand">
             {shortResourceType(row.type, row.subType)}
@@ -227,12 +229,12 @@ function ReadyView({
               {row.subType && <Meta label="Sub-type">{row.subType}</Meta>}
               {row.logicalName && (
                 <Meta label="Logical name">
-                  <span className={styles.mono}>{row.logicalName}</span>
+                  <CopyableIdentifier label="Logical name" value={row.logicalName} />
                 </Meta>
               )}
               {row.appModuleId && (
                 <Meta label="App module ID">
-                  <span className={styles.mono}>{row.appModuleId}</span>
+                  <CopyableIdentifier label="App module ID" value={row.appModuleId} />
                 </Meta>
               )}
             </div>

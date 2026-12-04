@@ -1,8 +1,8 @@
+import { records, seedConfiguration } from "../test/configurationStore";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDashboard, upsertTile, type Dashboard, type DashboardTile } from "./dashboards";
 import { reviseManagedAppsEstateTile } from "./dashboardManagedAppPresentation";
 import { getDashboardTemplate } from "./dashboardTemplates";
-const storage = "ppcoe.dashboards.v2";
 const oldTile = (metric: string, title: string, viz: DashboardTile["viz"]): DashboardTile => ({
   id: `saved-${metric}`, title, viz, size: "large", tabId: "my-custom-tab", source: "computed",
   computed: { aggregatorId: "managedApps.estate", params: { metric } },
@@ -10,19 +10,19 @@ const oldTile = (metric: string, title: string, viz: DashboardTile["viz"]): Dash
 });
 beforeEach(() => localStorage.clear());
 describe("Managed Apps Estate saved-default revisions", () => {
-  it("updates an existing saved dashboard in place on read and persists on the next supported write", () => {
+  it("updates an existing saved dashboard in place on read and persists on the next supported write", async () => {
     const tile = oldTile("environmentGroups", "Apps & environments by group", { type: "stackedBar", stackSeries: false });
     const dashboard: Dashboard = { id: "saved", name: "My estate", description: "My description",
       createdAt: "old-created", updatedAt: "old-updated", tabs: [{ id: tile.tabId!, name: "My tab" }], tiles: [tile] };
-    localStorage.setItem(storage, JSON.stringify([dashboard]));
-    const read = getDashboard("saved")!;
+    await seedConfiguration("dashboard", dashboard);
+    const read = (await getDashboard("saved"))!;
     expect(read).toMatchObject({ id: "saved", name: "My estate", description: "My description", tabs: dashboard.tabs });
     expect(read.tiles[0]).toMatchObject({ id: tile.id, title: tile.title, size: "large", tabId: tile.tabId, viz: { type: "table" },
       computed: { params: { metric: "environmentGroups", presentation: 2 } } });
-    expect(JSON.parse(localStorage.getItem(storage)!)[0].tiles[0].viz.type).toBe("stackedBar");
-    upsertTile("saved", read.tiles[0]);
-    expect(JSON.parse(localStorage.getItem(storage)!)[0].tiles[0].viz.type).toBe("table");
-    expect(getDashboard("saved")!.tiles).toHaveLength(1);
+    expect(JSON.parse([...records.values()][0].payload).value.tiles[0].viz.type).toBe("stackedBar");
+    await upsertTile("saved", read.tiles[0]);
+    expect(JSON.parse([...records.values()][1].payload).value.tiles[0].viz.type).toBe("table");
+    expect((await getDashboard("saved"))!.tiles).toHaveLength(1);
     expect(reviseManagedAppsEstateTile(read.tiles[0])).toBe(read.tiles[0]);
   });
   it("never overwrites customized titles, visualizations, parameters or other estates", () => {
@@ -52,7 +52,7 @@ describe("Managed Apps Estate saved-default revisions", () => {
     expect(first.some((tile) => tile.computed?.params?.metric === "environmentTypes")).toBe(true);
     expect(first.some((tile) => tile.computed?.params?.metric === "acpApps")).toBe(true);
   });
-  it("removes both exact saved status defaults but preserves customized status tiles, layout and other estates", () => {
+  it("removes both exact saved status defaults but preserves customized status tiles, layout and other estates", async () => {
     const original = { ...oldTile("environmentManaged", "Managed-environment status", { type: "stackedBar", stackSeries: false }),
       tabId: "managed-governance", size: "medium" as const };
     const revised = { ...original, id: "revised-default", viz: { type: "pie" as const, compositionUnit: "apps" as const },
@@ -68,14 +68,14 @@ describe("Managed Apps Estate saved-default revisions", () => {
     const dashboard: Dashboard = { id: "saved", name: "My estate", description: "", createdAt: "created", updatedAt: "updated",
       tabs: [{ id: "managed-governance", name: "Governance" }, { id: "custom", name: "Custom" }],
       tiles: [original, revised, ...customized] };
-    localStorage.setItem(storage, JSON.stringify([dashboard]));
-    const read = getDashboard("saved")!;
+    await seedConfiguration("dashboard", dashboard);
+    const read = (await getDashboard("saved"))!;
     expect(read.tiles).toEqual(customized);
     expect(read.tabs).toEqual(dashboard.tabs);
     expect(read.id).toBe(dashboard.id);
-    expect(JSON.parse(localStorage.getItem(storage)!)[0].tiles).toHaveLength(8);
-    upsertTile("saved", customized[0]);
-    expect(getDashboard("saved")!.tiles).toEqual(customized);
-    expect(JSON.parse(localStorage.getItem(storage)!)[0].tiles).toHaveLength(6);
+    expect(JSON.parse([...records.values()][0].payload).value.tiles).toHaveLength(8);
+    await upsertTile("saved", customized[0]);
+    expect((await getDashboard("saved"))!.tiles).toEqual(customized);
+    expect(JSON.parse([...records.values()][1].payload).value.tiles).toHaveLength(6);
   });
 });

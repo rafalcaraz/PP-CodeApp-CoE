@@ -2,15 +2,16 @@ import { useMemo, useState } from "react";
 import { Button, Field, Input, Select, Text, mergeClasses, tokens } from "@fluentui/react-components";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  aggregateReportRows, REPORT_SCHEMAS, selectReportRows,
+  aggregateReportRows, creditAmount, REPORT_SCHEMAS, selectReportRows,
   type CreditReport, type ReconciledCreditReport, type ReportDimension, type ReportFilter,
 } from "../../shared/credit-reports";
 import { formatApiError } from "../../shared/api-explorer/schema";
 import { ErrorPane } from "../../components/Status";
 import { useCostStyles } from "./styles";
+import { CreditReportAreas } from "../../components/credit-reports/CreditReportAreas";
 
 const PAGE_SIZE = 25;
-const amount = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 20 });
+const amount = creditAmount;
 
 export function CreditReportAnalysis({ report }: { report: CreditReport | ReconciledCreditReport }) {
   const styles = useCostStyles();
@@ -43,15 +44,17 @@ export function CreditReportAnalysis({ report }: { report: CreditReport | Reconc
 
   return <div className={styles.root}>
     <Text weight="semibold">{schema.label} / {period ? `${period.startDate} through ${period.endDate} UTC` : "No dated rows returned"}</Text>
-    <Text size={200} className={styles.muted}>
+    <CreditReportAreas report={report} />
+    <details><summary>Capture details and analysis notes</summary>
+    <div className={styles.list}><Text size={200} className={styles.muted}>
       {report.source === "reconciled" ? `Reconciled from ${report.captureIds.length} retained captures; newest loaded capture wins per reported UTC day`
         : report.source === "power-platform-api" ? "Downloaded through Power Platform API"
         : report.source === "connector" ? "Downloaded through V2" : "Uploaded file; tenant and completeness are not verified"} / Loaded {report.loadedAt} / {amount(report.rows.length)} rows.
       {report.source === "upload" && " Dates describe observed rows, not a verified request period."}
     </Text>
-    <Text className={styles.coverage}>{report.name === "FeatureDetailsPerResource"
-      ? "Billed and nonbilled credits describe resource/feature usage. Resources may include agents and other resource types; inspect ResourceType before interpreting a ranking as agents only."
-      : "Capacity-pack and pay-as-you-go values describe environment billing. AllocatedCapacityPackCredits is a daily capacity snapshot, not consumption, and is never summed here."} The two report types are independent views and must not be added together.</Text>
+    <Text size={200}>Filters affect loaded data only, not report requests or ZIP exports. Display values are rounded; original cells retain full precision.</Text>
+    <Text size={200}>Charts show reported dates only. Missing dates are unknown, not zero. Group by UTC day for exact daily values. Resource identities include their environment; names are labels.</Text>
+    </div></details>
     <div className={styles.fields}>
       <Field label="Filter environment"><Select value={filter.environmentId || ""} onChange={(_, next) => changeFilter({ environmentId: next.value })}>
         <option value="">All reported environments</option>
@@ -61,12 +64,11 @@ export function CreditReportAnalysis({ report }: { report: CreditReport | Reconc
         value={filter.startDate || ""} onChange={(_, next) => changeFilter({ startDate: next.value })} /></Field>
       <Field label="Filter through UTC"><Input type="date" min={report.observedRange?.startDate} max={report.observedRange?.endDate}
         value={filter.endDate || ""} onChange={(_, next) => changeFilter({ endDate: next.value })} /></Field>
-      <Field label="Search report values" hint="Searches all returned columns, including resource type, feature and model."><Input value={filter.search || ""}
+      <Field label="Search report values"><Input value={filter.search || ""}
         onChange={(_, next) => changeFilter({ search: next.value })} /></Field>
     </div>
     <div className={styles.row}>
       <Button onClick={() => { setFilter({}); setPage(0); setRawPage(0); }}>Clear analysis filters</Button>
-      <Text size={200} className={styles.muted}>These filters only scope loaded data. They never request another report or change the ZIP export.</Text>
     </div>
     {analysis.error && <ErrorPane title="Analysis unavailable" message={analysis.error} />}
     {data && totals && <>
@@ -78,13 +80,12 @@ export function CreditReportAnalysis({ report }: { report: CreditReport | Reconc
         </div>
         <section aria-labelledby="daily-credits-title" className={styles.list}>
           <Text as="h3" id="daily-credits-title" size={400} weight="semibold">Daily consumption</Text>
-          <Text size={200} className={styles.muted}>Only dates present in the filtered report are plotted. Unreported days are not filled with zero. Exact daily values are available by grouping the table by day.</Text>
           <div className={styles.chart} role="img" aria-label="Daily reported credit consumption; exact values are available in the grouped table">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.days} margin={{ left: 16, right: 24, top: 8, bottom: 8 }} accessibilityLayer>
                 <CartesianGrid stroke={tokens.colorNeutralStroke2} vertical={false} />
                 <XAxis dataKey="label" tickFormatter={(value: string) => value.slice(5)} minTickGap={24} /><YAxis />
-                <Tooltip formatter={(value) => [`${value} credits`]} />
+                <Tooltip formatter={(value) => [`${typeof value === "number" ? amount(value) : "Not reported"} credits`]} />
                 <Legend />
                 <Bar dataKey="first" name={schema.firstLabel} fill={tokens.colorBrandBackground} />
                 <Bar dataKey="second" name={schema.secondLabel} fill={tokens.colorPaletteTealForeground2} />
@@ -99,12 +100,11 @@ export function CreditReportAnalysis({ report }: { report: CreditReport | Reconc
           }}>
             <option value="environment">Environment</option>
             {report.name === "FeatureDetailsPerResource" && <>
-              <option value="resource">Resource / agent</option><option value="Feature">Feature</option><option value="Product">Product</option>
+              <option value="resource">Resource</option><option value="Feature">Feature</option><option value="Product">Product</option>
             </>}
             <option value="date">UTC day</option>
           </Select></Field>
         </div>
-        <Text size={200} className={styles.muted}>{dimension === "date" ? "Ordered by UTC date." : "Ranked by the sum of the two consumption columns within this report only."} Environment and resource IDs are retained for future joins; names are labels, not tenant-wide keys.</Text>
         <div className={styles.tableWrap} tabIndex={0} role="region" aria-label="Consumption breakdown scroll area">
           <table className={mergeClasses(styles.table, styles.reportTable)}>
             <caption>Filtered {schema.label.toLowerCase()} consumption / {data.groups.length} groups</caption>

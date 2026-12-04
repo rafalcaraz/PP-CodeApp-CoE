@@ -11,13 +11,15 @@ export {
 export { assignCreditReportTenant, creditReportScope, creditReportScopes, findCoveringCreditReport, orderCreditReportCaptures, reconcileCreditReports } from "./collection";
 export { exportCreditReportArchive } from "./archive";
 export { selectReportRows, aggregateReportRows } from "./selectors";
+export { creditReportAreas } from "./areas";
 export type { ReportFilter, ReportDimension, CreditTotal } from "./selectors";
 export { initializeCreditReportRetention, setCreditReportRetention, useCreditReportRetention } from "./persistence";
 export {
-  creditAmount, creditLabels, metricValue, resourceKey, prepareConsumptionRows, filterConsumptionRows,
+  creditAmount, creditLabels, metricValue, resourceKey, prepareConsumptionRows, filterConsumptionRows, consumptionFamilyEnvironments,
+  resolveConsumptionGrain, consumptionPercentages, reportedWorkloads,
   totalConsumption, groupConsumption, consumptionRange, consumptionTimeline, rolling30ConsumptionTimeline, MANAGED_APP_SCENARIO, concentration, rankedChartGroups, latestFundingSnapshots,
 } from "./consumption";
 export type {
-  ConsumptionMetric, ConsumptionGrain, ConsumptionDimension, ConsumptionInventory, ConsumptionFilter,
+  ConsumptionMetric, ConsumptionGrain, ConsumptionGrainMode, ConsumptionDimension, ConsumptionInventory, ConsumptionFilter, ReportedWorkload,
   ConsumptionRow, ConsumptionTotal, ConsumptionBucket, ManagedAppConsumptionInventory,
 } from "./consumption";

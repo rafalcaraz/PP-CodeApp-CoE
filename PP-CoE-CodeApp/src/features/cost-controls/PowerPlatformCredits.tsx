@@ -8,9 +8,9 @@ import { ArrowDownloadRegular, ArrowUploadRegular } from "@fluentui/react-icons"
 import { ErrorPane, LoadingPane } from "../../components/Status";
 import {
   acquireCreditReport, assignCreditReportTenant, clearCreditReports, creditReportScopes, defaultReportRange, exportCreditReportArchive,
-  findCoveringCreditReport, orderCreditReportCaptures, readCreditReport, reconcileCreditReports,
+  findCoveringCreditReport, initializeCreditReportRetention, orderCreditReportCaptures, readCreditReport, reconcileCreditReports,
   removeCreditReportCapture, reportRangePreset, retainCreditReport,
-  REPORT_NAMES, REPORT_SCHEMAS, saveReportJob, useCreditReportCaptures, useCreditReports, useReportJobs, validateReportRange,
+  REPORT_NAMES, REPORT_SCHEMAS, saveReportJob, useCreditReportCaptures, useCreditReportRetention, useCreditReports, useReportJobs, validateReportRange,
   type CreditReport, type ReportJob, type ReportName, type ReportRange,
 } from "../../shared/credit-reports";
 import { formatApiError } from "../../shared/api-explorer/schema";
@@ -42,6 +42,7 @@ export function PowerPlatformCredits() {
   const reports = useCreditReports();
   const captures = useCreditReportCaptures();
   const jobs = useReportJobs();
+  const retention = useCreditReportRetention();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [workspace, setWorkspace] = useState<"dashboard" | "captures">(() => params.get("workspace") === "captures" ? "captures" : "dashboard");
@@ -88,6 +89,7 @@ export function PowerPlatformCredits() {
 
   useEffect(() => {
     mounted.current = true;
+    void initializeCreditReportRetention();
     return () => {
       mounted.current = false;
       controller.current?.abort(new Error("Report acquisition stopped when leaving this view. The server job was not cancelled."));
@@ -157,12 +159,13 @@ export function PowerPlatformCredits() {
   }
 
   return <div className={styles.root}>
-    <section className={styles.panel} aria-labelledby="pp-credits-title">
+    {workspace === "captures" && <Button className={styles.resumeButton} onClick={() => setWorkspace("dashboard")}>Back to report</Button>}
+    {workspace === "captures" && <section className={styles.panel} aria-labelledby="pp-credits-title">
       <div className={styles.spread}>
         <Text as="h2" id="pp-credits-title" size={500} weight="semibold">Power Platform credit usage</Text>
         <Badge appearance="outline">Admins V2 + Power Automate</Badge>
       </div>
-      <Text className={styles.coverage}>Explore daily Copilot Credit usage by resource, feature and environment. These Power Platform reports are separate from MAC/Graph reporting and are never added to it. Credits are not currency spend.</Text>
+      <Text className={styles.coverage}>Daily credit usage by environment and workload.</Text>
       <details open={acquisitionOpen} onToggle={(event) => setAcquisitionOpen(event.currentTarget.open)}>
       <summary>Request or upload Daily reports</summary>
       <div className={styles.form}>
@@ -226,20 +229,23 @@ export function PowerPlatformCredits() {
         controller.current?.abort(new Error("Stopped locally. Server report generation is not cancelled; resume the existing operation."))}>Stop waiting</Button>}
       {error && <ErrorPane title="Credit report action failed" message={`${error} Any previously loaded report remains available below.`} />}
       {notice && <Text role="status">{notice}</Text>}
-    </section>
+    </section>}
 
+    <div hidden={workspace !== "dashboard"}><ConsumptionDashboard active={workspace === "dashboard"} loading={!retention.ready} onAcquire={() => { setWorkspace("captures"); setAcquisitionOpen(true); }} onCustomize={async () => {
+      try {
+        const dashboard = await createDashboardFromTemplate("Consumption & Value", "Billed/nonbilled consumption, resource drivers and separate capacity/PAYG funding from retained Daily reports.", consumptionDashboardLayout());
+        navigate(`/dashboards/${dashboard.id}`);
+      } catch (reason) { setError(formatApiError(reason)); }
+    }} /></div>
+    {workspace === "dashboard" && retention.error && <ErrorPane title="Browser retention needs attention" message={retention.error} />}
+    {workspace === "dashboard" && (busy || error || jobs.some((entry) => entry.error || entry.job.phase !== "ready")) &&
+      <div className={styles.row} role="status">
+        <Text>{error || (busy ? "Report request in progress." : "A report request needs attention.")}</Text>
+        <Button onClick={() => setWorkspace("captures")}>View report requests</Button>
+      </div>}
+
+    {workspace === "captures" && <>
     <CreditReportRetention />
-    <Button className={styles.resumeButton} onClick={() => {
-      const dashboard = createDashboardFromTemplate("Consumption & Value", "Billed/nonbilled consumption, resource drivers and separate capacity/PAYG funding from retained Daily reports.", consumptionDashboardLayout());
-      navigate(`/dashboards/${dashboard.id}`);
-    }}>Create editable Consumption &amp; Value dashboard</Button>
-    <TabList aria-label="Report experience" selectedValue={workspace} onTabSelect={(_, data) => {
-      if (data.value === "dashboard" || data.value === "captures") setWorkspace(data.value);
-    }}>
-      <Tab value="dashboard">Consumption &amp; Value</Tab><Tab value="captures">Capture analysis</Tab>
-    </TabList>
-    {workspace === "dashboard" && <ConsumptionDashboard onAcquire={() => { setWorkspace("captures"); setAcquisitionOpen(true); }} />}
-
     {jobs.length > 0 && <section className={styles.panel} aria-label="Report acquisition status">
       <Text as="h2" size={400} weight="semibold">Report requests</Text>
       {jobs.map(({ job, error: jobError, diagnostic }) => <div key={job.name} className={styles.list}>
@@ -285,9 +291,9 @@ export function PowerPlatformCredits() {
       </div>
       {captures.length > 0 && <Text size={200} className={styles.muted}>
         {captures.length} retained captures / {(captures.reduce((sum, capture) => sum + capture.original.size, 0) / 1024 / 1024).toFixed(2)} MiB of originals.
-        ZIP includes every retained original, separate reconciled CSVs, and a provenance manifest, regardless of analysis filters. Reloading loses captures unless browser retention is enabled.
       </Text>}
       {captureChoices.length > 0 && <>
+        <details><summary>Capture settings and files</summary><div className={styles.form}>
         <div className={styles.fields}>
           <Field label="Analysis mode"><Select value={analysisMode} onChange={(_, data) => {
             if (data.value === "capture" || data.value === "holistic") setAnalysisMode(data.value);
@@ -304,13 +310,13 @@ export function PowerPlatformCredits() {
             {scopes.map((scope) => <option key={scope.key} value={scope.key}>{scope.label}</option>)}
           </Select></Field>}
         </div>
-        {analysisMode === "holistic" && <div className={styles.list}>
+        {analysisMode === "holistic" && <details><summary>How captures are combined</summary><div className={styles.list}>
           <Text>Each reported UTC day comes entirely from its newest loaded capture in this report type and tenant scope. Overlapping captures are not added together; dates absent from a newer capture keep their older rows.</Text>
           <Text size={200} className={styles.muted}>
             {reconciled ? Object.keys(reconciled.daySources).length : 0} reported days; gaps are unknown, not zero.
             Import time does not prove newer service data. Tenant IDs are file claims, not verified identities. Unknown or mixed tenant files stay separate.
           </Text>
-        </div>}
+        </div></details>}
         <div className={styles.row}>
           {analysisMode === "capture" && <Button icon={<ArrowDownloadRegular />} onClick={() => {
             try { downloadFile(selectedCapture.original, selectedCapture.fileName); } catch (reason) { setError(formatApiError(reason)); }
@@ -339,6 +345,8 @@ export function PowerPlatformCredits() {
             </div>
           </div>
         </details>}
+        <Text size={200} className={styles.muted}>ZIP exports include all originals, reconciled CSVs and provenance, regardless of filters. Enable browser retention to keep reports across reloads.</Text>
+        </div></details>
       </>}
       {current ? <CreditReportAnalysis key={current.id} report={current} /> : <div className={styles.emptyReport}>
         <Text as="h3" size={500} weight="semibold">Start with a report, not an estimate</Text>
@@ -348,6 +356,7 @@ export function PowerPlatformCredits() {
         <Text className={styles.muted}>This report is not loaded. Missing data is not zero usage.</Text>
       </div>}
     </section>}
+    </>}
     <Dialog open={Boolean(review)} onOpenChange={(_, data) => { if (!data.open) setReview(undefined); }}>
       <DialogSurface><DialogBody>
         <DialogTitle>Generate Daily credit reports</DialogTitle>

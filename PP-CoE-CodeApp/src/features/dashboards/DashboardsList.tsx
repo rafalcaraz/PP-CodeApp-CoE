@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   makeStyles,
   tokens,
@@ -33,6 +33,7 @@ import {
   type Dashboard,
 } from "../../data/dashboards";
 import { DASHBOARD_TEMPLATES, getDashboardTemplate } from "../../data/dashboardTemplates";
+import { ErrorPane, LoadingPane } from "../../components/Status";
 
 const useStyles = makeStyles({
   root: {
@@ -99,43 +100,55 @@ export function DashboardsList() {
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       if (cancelled) return;
-      setItems(listDashboards());
+      try { const items = await listDashboards(); if (!cancelled) setItems(items); }
+      catch (cause) { if (!cancelled) setError(String(cause)); }
+      finally { if (!cancelled) setLoading(false); }
     })();
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const refresh = () => setItems(listDashboards());
+  const refresh = async () => setItems(await listDashboards());
+  const persist = async (action: () => Promise<void>) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try { await action(); setError(""); } catch (cause) { setError(String(cause)); }
+    finally { savingRef.current = false; setSaving(false); }
+  };
 
-  const handleCreate = () => {
+  const handleCreate = () => void persist(async () => {
     const name = newName.trim() || "Untitled dashboard";
-    const d = createDashboard(name, newDesc.trim());
+    const d = await createDashboard(name, newDesc.trim());
     setNewOpen(false);
     setNewName("");
     setNewDesc("");
     navigate(`/dashboards/${d.id}`);
-  };
+  });
 
-  const handleCreateFromTemplate = (templateId: string) => {
+  const handleCreateFromTemplate = (templateId: string) => void persist(async () => {
     const tpl = getDashboardTemplate(templateId);
     if (!tpl) return;
     const layout = tpl.buildLayout?.() ?? { tiles: tpl.build() };
-    const d = createDashboardFromTemplate(tpl.name, tpl.description, layout);
-    refresh();
+    const d = await createDashboardFromTemplate(tpl.name, tpl.description, layout);
     navigate(`/dashboards/${d.id}`);
-  };
+  });
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = (id: string, name: string) => void persist(async () => {
     if (!window.confirm(`Delete dashboard "${name}"? This can't be undone.`)) return;
-    deleteDashboard(id);
-    refresh();
-  };
+    await deleteDashboard(id);
+    await refresh();
+  });
 
   return (
     <div className={styles.root}>
@@ -145,10 +158,12 @@ export function DashboardsList() {
         </Text>
         <Text className={styles.subtitle}>
           Build your own dashboards by composing tiles. Each tile is a query plus a
-          visualization. Stored locally in this browser — Dataverse-backed sharing is
-          on the roadmap.
+          visualization. Saved in Dataverse; access is controlled by Dataverse security roles.
         </Text>
       </div>
+      {error && <ErrorPane title="Configuration operation failed" message={error} />}
+      {loading && <LoadingPane label="Loading saved dashboards…" />}
+      {!loading && !error && !items.length && <Text>No saved dashboards. Create one or import browser data under Configuration.</Text>}
 
       <div className={styles.toolbar}>
         <Menu positioning="below-start">
@@ -160,6 +175,7 @@ export function DashboardsList() {
                   onClick: () => setNewOpen(true),
                 }}
                 appearance="primary"
+                disabled={saving || loading}
                 icon={<AddRegular />}
               >
                 New dashboard
@@ -206,6 +222,7 @@ export function DashboardsList() {
               <Button
                 size="small"
                 appearance="subtle"
+                disabled={saving}
                 onClick={() => handleDelete(d.id, d.name)}
               >
                 Delete
@@ -227,6 +244,7 @@ export function DashboardsList() {
           <DialogBody>
             <DialogTitle>New dashboard</DialogTitle>
             <DialogContent>
+              {error && <ErrorPane title="Dashboard was not saved" message={error} />}
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 <div>
                   <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
@@ -256,7 +274,7 @@ export function DashboardsList() {
               <Button appearance="secondary" onClick={() => setNewOpen(false)}>
                 Cancel
               </Button>
-              <Button appearance="primary" onClick={handleCreate}>
+              <Button appearance="primary" disabled={saving} onClick={handleCreate}>
                 Create
               </Button>
             </DialogActions>

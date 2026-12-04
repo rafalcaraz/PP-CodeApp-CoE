@@ -11815,5 +11815,12 @@ export const dataSourcesInfo = {
         }
       }
     }
+  },
+  "msftcsa_savedconfigurations": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "msftcsa_savedconfigurationid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
   }
 };

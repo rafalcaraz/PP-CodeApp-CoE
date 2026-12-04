@@ -130,8 +130,8 @@ export interface SavedCandidateQuery {
 }
 
 /** Saved visual agent queries that can be reused as candidate prefilters. */
-export function listSavedAgentCandidateQueries(): SavedCandidateQuery[] {
-  return listSavedQueries()
+export async function listSavedAgentCandidateQueries(): Promise<SavedCandidateQuery[]> {
+  return (await listSavedQueries())
     .filter(
       (query) =>
         query.source === "builder" &&

@@ -39,6 +39,7 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 import { ErrorPane, LoadingPane } from "../../components/Status";
 import { Meta, useDetailStyles } from "../../components/detail";
+import { CopyableIdentifier } from "../../shared/ui/CopyableIdentifier";
 import { downloadCsv, rowsToCsv } from "../../utils/csv";
 import { ConnectorOperationUsage, type ConnectorOperationUsageHandle } from "./ConnectorOperationUsage";
 import {
@@ -633,6 +634,7 @@ export function ConnectorDetail() {
             <Text size={700} weight="semibold">
               {detail.data.entry.displayName}
             </Text>
+            <CopyableIdentifier label="Connector ID" value={detail.data.entry.connectorId} showLabel />
             <div className={detailStyles.badgeRow}>
               {detail.data.entry.tier && (
                 <Badge
@@ -739,9 +741,7 @@ export function ConnectorDetail() {
                   {detail.data.complete ? "Complete" : "Partial"}
                 </Meta>
                 <Meta label="Connector ID">
-                  <span className={page.mono}>
-                    {detail.data.entry.connectorId}
-                  </span>
+                  <CopyableIdentifier label="Connector ID" value={detail.data.entry.connectorId} />
                 </Meta>
               </div>
             </div>

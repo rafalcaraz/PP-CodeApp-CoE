@@ -21,7 +21,7 @@ import type { DashboardTile } from "../data/dashboards";
 import type { SavedQuery } from "../data/savedQueries";
 
 const { savedQueries, previewProps } = vi.hoisted(() => ({
-  savedQueries: vi.fn<() => SavedQuery[]>(() => []), previewProps: vi.fn(),
+  savedQueries: vi.fn<() => Promise<SavedQuery[]>>(async () => []), previewProps: vi.fn(),
 }));
 
 // Stub the live-preview tile so we don't hit the inventory layer here.
@@ -102,7 +102,7 @@ function renderEditor(initialTile: DashboardTile, onSave = vi.fn(), onClose = vi
 }
 
 describe("TileEditorDialog — Phase 3 Advanced mode", () => {
-  beforeEach(() => { savedQueries.mockReturnValue([]); });
+  beforeEach(() => { savedQueries.mockResolvedValue([]); });
 
   it("passes the current managed estate snapshot and refresh generation to the preview", () => {
     const source = {
@@ -161,13 +161,14 @@ describe("TileEditorDialog — Phase 3 Advanced mode", () => {
     }));
   });
 
-  it("loads a grouped saved query in Advanced mode without falling back to legacy empty filters", () => {
+  it("loads a grouped saved query in Advanced mode without falling back to legacy empty filters", async () => {
     const querySpec = groupedTile().spec;
-    savedQueries.mockReturnValue([{
+    savedQueries.mockResolvedValue([{
       id: "grouped", name: "Grouped query", description: "", source: "builder",
       spec: querySpec, clauses: [], createdAt: "2026-01-01", updatedAt: "2026-01-01",
     }]);
     renderEditor(rawTile());
+    await waitFor(() => expect(screen.getAllByRole("combobox")[0]).toBeEnabled());
     fireEvent.click(screen.getAllByRole("combobox")[0]);
     fireEvent.click(screen.getByRole("option", { name: /Grouped query/ }));
     const textarea = Array.from(document.querySelectorAll("textarea"))
@@ -175,7 +176,7 @@ describe("TileEditorDialog — Phase 3 Advanced mode", () => {
     expect(JSON.parse(textarea.value)).toEqual(buildClausesFromSpec(querySpec));
   });
 
-  it.each(["flat", "grouped"])("disables %s paired saved-query choices in Advanced mode with explanatory helper copy", (shape) => {
+  it.each(["flat", "grouped"])("disables %s paired saved-query choices in Advanced mode with explanatory helper copy", async (shape) => {
     const pairedSpec = visualTile().spec;
     pairedSpec.filters = [{ field: "__operation", op: "==", value: "DeleteItem", connectorId: "sharepointonline" }];
     if (shape === "grouped") {
@@ -184,7 +185,7 @@ describe("TileEditorDialog — Phase 3 Advanced mode", () => {
       ] };
       pairedSpec.filters = [];
     }
-    savedQueries.mockReturnValue([{
+    savedQueries.mockResolvedValue([{
       id: "paired-query",
       name: "Paired delete operation",
       description: "",
@@ -195,6 +196,7 @@ describe("TileEditorDialog — Phase 3 Advanced mode", () => {
       updatedAt: "2026-01-01T00:00:00Z",
     }]);
     renderEditor(rawTile());
+    await waitFor(() => expect(screen.getAllByRole("combobox")[0]).toBeEnabled());
     fireEvent.click(screen.getAllByRole("combobox")[0]);
     expect(screen.getByRole("option", { name: /Paired delete operation/ })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText(/cannot be loaded as raw clauses/)).toBeInTheDocument();

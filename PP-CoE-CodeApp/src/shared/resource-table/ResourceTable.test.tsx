@@ -14,11 +14,11 @@ const columns: ViewColumn<Row>[] = [
 const rows = [{ id: "1", name: "Zulu", count: 20 }, { id: "2", name: "Alpha", count: 3 }];
 function table(items = rows) {
   return <FluentProvider theme={webLightTheme}>
-    <ResourceTable columns={columns} rows={items} getRowId={(row) => row.id} label="Records" persistence={{ key: "test-view" }} />
+    <ResourceTable columns={columns} rows={items} getRowId={(row) => row.id} label="Records" persistence={{ key: "test-view", storage: "session" }} />
   </FluentProvider>;
 }
 beforeEach(() => {
-  localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 describe("ResourceTable interactions", () => {
@@ -35,7 +35,7 @@ describe("ResourceTable interactions", () => {
     fireEvent.click(screen.getByLabelText("Custom count column options"));
     fireEvent.click(screen.getByText("Sort ascending"));
     expect(screen.getAllByRole("row", { hidden: true })[1]).toHaveTextContent("Alpha");
-    expect(JSON.parse(localStorage.getItem("test-view")!).customColumns[0].kind).toBe("number");
+    expect(JSON.parse(sessionStorage.getItem("test-view")!).customColumns[0].kind).toBe("number");
   });
   it("adds a custom raw property, filters it, restores its definition, and edits/removes it", async () => {
     const items = rows.map((row, index) => retainSourceRecord({ ...row }, { properties: { logicalName: index === 0 ? "fixture_alpha" : "fixture_beta" } }));
@@ -52,9 +52,9 @@ describe("ResourceTable interactions", () => {
     fireEvent.change(screen.getByLabelText("Solution schema filter value"), { target: { value: "alpha" } });
     fireEvent.click(screen.getByText("Apply filter"));
     expect(screen.queryByText("fixture_beta")).not.toBeInTheDocument();
-    const stored = JSON.parse(localStorage.getItem("test-view")!);
+    const stored = JSON.parse(sessionStorage.getItem("test-view")!);
     expect(stored.customColumns).toEqual([expect.objectContaining({ path: "properties.logicalName", label: "Solution schema", kind: "string" })]);
-    expect(localStorage.getItem("test-view")).not.toContain("fixture_beta");
+    expect(sessionStorage.getItem("test-view")).not.toContain("fixture_beta");
     result.unmount();
     render(table(items));
     expect(screen.getByText("fixture_alpha")).toBeInTheDocument();
@@ -67,7 +67,7 @@ describe("ResourceTable interactions", () => {
     fireEvent.click(screen.getByText("Done"));
     expect(screen.queryByLabelText("Custom logical name column options")).not.toBeInTheDocument();
     expect(screen.getByText("Zulu")).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("test-view")!).customColumns).toEqual([]);
+    expect(JSON.parse(sessionStorage.getItem("test-view")!).customColumns).toEqual([]);
   });
   it("reports invalid custom paths and duplicate paths without dropping existing custom columns", () => {
     render(table());
@@ -82,7 +82,7 @@ describe("ResourceTable interactions", () => {
     fireEvent.change(screen.getByLabelText("Custom property path"), { target: { value: "properties.logicalName" } });
     fireEvent.click(screen.getByText("Add column", { selector: "button" }));
     expect(screen.getByText(/This property already has a custom column/)).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("test-view")!).customColumns).toHaveLength(1);
+    expect(JSON.parse(sessionStorage.getItem("test-view")!).customColumns).toHaveLength(1);
   });
   it("supports returned column aliases that collide with Object property names", async () => {
     const user = userEvent.setup();
@@ -135,18 +135,18 @@ describe("ResourceTable interactions", () => {
   });
   it("does not overwrite malformed preferences until Reset and surfaces storage write failures", async () => {
     const user = userEvent.setup();
-    localStorage.setItem("test-view", "{bad");
+    sessionStorage.setItem("test-view", "{bad");
     render(table());
     expect(screen.getByRole("alert")).toHaveTextContent("could not be restored");
     await user.click(screen.getByRole("button", { name: "Name column options" }));
     await user.click(screen.getByRole("button", { name: "Sort ascending" }));
-    expect(localStorage.getItem("test-view")).toBe("{bad");
+    expect(sessionStorage.getItem("test-view")).toBe("{bad");
     const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
     await user.click(screen.getByRole("button", { name: "Reset view" }));
     expect(screen.getByRole("alert")).toHaveTextContent("could not be saved: quota");
     write.mockRestore();
     await user.click(screen.getByRole("button", { name: "Reset view" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("test-view")!).sort).toBeUndefined();
+    expect(JSON.parse(sessionStorage.getItem("test-view")!).sort).toBeUndefined();
   });
 });

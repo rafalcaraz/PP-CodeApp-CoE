@@ -39,6 +39,7 @@ import {
 import { EmptyPane, ErrorPane, LoadingPane } from "../../components/Status";
 import { PortalActionsBar } from "../../components/PortalActions";
 import { RawJsonAccordion } from "../../components/RawJsonAccordion";
+import { CopyableIdentifier } from "../../shared/ui/CopyableIdentifier";
 import {
   getPolicyRuleItems,
   getRulesetBucketItems,
@@ -260,6 +261,7 @@ function ReadyView({ row, raw, envs, counts, envColumns, navigate, GroupInspecti
         <Text size={700} weight="semibold">
           {row.displayName || row.id}
         </Text>
+        <CopyableIdentifier label="Environment group ID" value={row.id} showLabel />
         <div className={styles.badgeRow}>
           <Badge appearance="filled" color="brand">
             Environment group

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { CreditReportRow } from "./types";
 import {
-  concentration, consumptionRange, consumptionTimeline, filterConsumptionRows, groupConsumption,
+  concentration, consumptionFamilyEnvironments, consumptionRange, consumptionTimeline, filterConsumptionRows, groupConsumption,
   latestFundingSnapshots, prepareConsumptionRows, rankedChartGroups, totalConsumption, rolling30ConsumptionTimeline, MANAGED_APP_SCENARIO,
+  consumptionPercentages, reportedWorkloads, resolveConsumptionGrain,
   type ConsumptionInventory, type ManagedAppConsumptionInventory,
 } from "./consumption";
 
@@ -20,6 +21,94 @@ const inventory: ConsumptionInventory = {
 };
 
 describe("consumption projections", () => {
+  it.each([
+    ["2026-01-14", "day"], ["2026-01-15", "week"], ["2026-03-31", "week"], ["2026-04-01", "month"],
+  ] as const)("resolves Auto through %s using the inclusive UTC range", (endDate, expected) => {
+    expect(resolveConsumptionGrain("auto", { startDate: "2026-01-01", endDate })).toBe(expected);
+    expect(resolveConsumptionGrain("month", { startDate: "2026-01-01", endDate })).toBe("month");
+  });
+  it("normalizes chart-only percentages without overshoot, inventing zero shares or changing credits", () => {
+    const source = row("2026-11-01", "dev", "bot", 1, 23);
+    expect(source.first / 24 * 100 + source.second / 24 * 100).toBeGreaterThan(100);
+    const shares = consumptionPercentages(source.first, source.second);
+    expect(shares[0]! + shares[1]!).toBe(100);
+    expect(shares[0]).toBeCloseTo(100 / 24);
+    expect(consumptionPercentages(0, 3)).toEqual([0, 100]);
+    expect(consumptionPercentages(3, 0)).toEqual([100, 0]);
+    for (const [first, second] of [[0, 0], [null, 1], [1, null], [-1, 4], [Infinity, 1]] as const) {
+      expect(consumptionPercentages(first, second)).toEqual([null, null]);
+    }
+    expect(totalConsumption(prepareConsumptionRows([source]))).toMatchObject({ first: 1, second: 23, total: 24 });
+  });
+  it("keeps historical reported names separate from current names without merging matching display names", () => {
+    const previous = row("2026-11-01", "dev", "bot", 10, 2);
+    const renamed = { ...row("2026-11-02", "dev", "bot", 2, 0), cells: { ...previous.cells, ResourceName: "New reported name" } };
+    const sources = [previous, renamed, row("2026-11-01", "prod", "bot", 1, 0), row("2026-11-01", "dev", "other", 7, 0)];
+    const prepared = prepareConsumptionRows(sources, inventory);
+    const workloads = reportedWorkloads(prepared, "total");
+    expect(workloads).toHaveLength(3);
+    expect(workloads[0]).toMatchObject({
+      name: "New reported name", reportedNames: ["Same name", "New reported name"],
+      currentNames: ["Agent"], total: 14, schemaName: "prefix_agent", status: "matched",
+      firstDate: "2026-11-01", lastDate: "2026-11-02", inventorySource: "Agent inventory",
+    });
+    expect(workloads.find((entry) => entry.resourceId === "other")).toMatchObject({ status: "notFound", total: 7, schemaName: "" });
+    expect(filterConsumptionRows(prepared, { search: "Agent" })).toHaveLength(3);
+    expect(previous.cells.ResourceName).toBe("Same name");
+  });
+  it("distinguishes uninspected, incomplete, schema-missing and conflicting workload identities", () => {
+    const sources = ["bot", "missing-schema", "alias", ""].map((id) => row("2026-11-01", "dev", id, 1, 0));
+    expect(reportedWorkloads(prepareConsumptionRows(sources), "total").map((entry) => entry.status).sort())
+      .toEqual(["incomplete", "notAttempted", "notAttempted", "notAttempted"]);
+    const matched = prepareConsumptionRows(sources, { ...inventory, agents: [
+      ...inventory.agents,
+      { environmentId: "dev", resourceId: "missing-schema", name: "Same name", schemaName: "" },
+      { environmentId: "dev", resourceId: "alias", name: "One", schemaName: "one" },
+      { environmentId: "dev", resourceId: "another", resourceAliases: ["alias"], name: "Two", schemaName: "two" },
+    ] });
+    const workloads = reportedWorkloads(matched, "total");
+    expect(new Set(workloads.map((entry) => entry.status))).toEqual(new Set(["matched", "schemaMissing", "ambiguous", "incomplete"]));
+    expect(workloads.filter((entry) => entry.schemaName)).toHaveLength(1);
+    expect(totalConsumption(matched).total).toBe(4);
+  });
+  it("labels the matching source for AppStudio resources without offering agent schema comparisons", () => {
+    const source = { ...row("2026-11-01", "dev", "bot", 1, 2), cells: { ResourceID: "bot", ResourceName: "Historical app", ScenarioName: MANAGED_APP_SCENARIO } };
+    const uninspected = reportedWorkloads(prepareConsumptionRows([source], inventory), "total")[0];
+    expect(uninspected).toMatchObject({ status: "notAttempted", currentNames: [], schemaName: "", inventorySource: "Managed-app inventory" });
+    const matched = reportedWorkloads(prepareConsumptionRows([source], inventory, {
+      loadedAt: "2026-11-24T00:00:00Z", apps: [{ environmentId: "dev", resourceId: "bot", name: "Current app" }], environments: [],
+    }), "total")[0];
+    expect(matched).toMatchObject({ name: "Historical app", currentNames: ["Current app"], status: "matched", schemaName: "", total: 3 });
+  });
+  it("intersects an explicit comparison set with instance and date filters, without treating none as all", () => {
+    const rows = prepareConsumptionRows([
+      row("2026-11-01", "dev", "bot", 10, 2), row("2026-11-02", "prod", "bot", 30, -1),
+      row("2026-11-02", "old", "bot", 100, 0),
+    ], inventory);
+    expect(totalConsumption(filterConsumptionRows(rows, { environmentIds: ["dev", "prod"] })).total).toBe(41);
+    expect(filterConsumptionRows(rows, { environmentIds: [] })).toEqual([]);
+    expect(filterConsumptionRows(rows, { environmentIds: ["dev"], environmentId: "prod" })).toEqual([]);
+    expect(totalConsumption(filterConsumptionRows(rows, { environmentIds: ["dev", "prod"], startDate: "2026-11-02" })).total).toBe(29);
+    expect(totalConsumption(filterConsumptionRows(rows, {})).total).toBe(141);
+  });
+  it("discovers all exact-schema environments, including inventory-only instances, independently of selection", () => {
+    const current: ConsumptionInventory = { ...inventory,
+      agents: [...inventory.agents, { environmentId: "STAGING", resourceId: "other", schemaName: " PREFIX_AGENT ", name: "Agent" },
+        { environmentId: "unrelated", resourceId: "bot", schemaName: "different_schema", name: "Agent" }],
+    };
+    const rows = prepareConsumptionRows([row("2026-11-01", "dev", "bot", 10, 0), row("2026-11-01", "prod", "bot", 20, 0)], current);
+    expect(consumptionFamilyEnvironments(rows, current, "prefix_agent").map((env) => env.id)).toEqual(["dev", "prod", "staging"]);
+    expect(totalConsumption(rows).total).toBe(30);
+  });
+  it("preserves unattributed knowledge/scenario rows in breakdowns and supports exact technical filters", () => {
+    const rows = prepareConsumptionRows([
+      { ...row("2026-11-01", "dev", "one", 3, 0), cells: { KnowledgeSources: "Search", ScenarioName: "ReportedScenario" } },
+      row("2026-11-01", "dev", "two", 7, 0),
+    ]);
+    expect(groupConsumption(rows, "KnowledgeSources", "total").map((group) => [group.label, group.total]))
+      .toEqual([["Not reported", 7], ["Search", 3]]);
+    expect(totalConsumption(filterConsumptionRows(rows, { knowledgeSource: "Search", scenarioName: "ReportedScenario" })).total).toBe(3);
+  });
   it("does not display an AppStudio scenario as an app name or merge distinct reported app IDs", () => {
     const sources = ["app-one", "app-two", ""].map((id) => ({
       ...row("2026-11-01", "dev", id, 3, 1),

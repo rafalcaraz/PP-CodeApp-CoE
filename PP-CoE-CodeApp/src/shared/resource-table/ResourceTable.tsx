@@ -108,8 +108,11 @@ export interface ResourceTableProps<T> {
   getCustomValue?: (row: T, path: string) => unknown;
 }
 export function ResourceTable<T>(props: ResourceTableProps<T>) {
+  return <PersistentResourceTable key={`${props.persistence?.storage ?? "remote"}:${props.persistence?.key ?? ""}`} {...props} />;
+}
+function PersistentResourceTable<T>(props: ResourceTableProps<T>) {
   const { columns: baseColumns, rows, label, pageSize } = props;
-  const { view, change, error, columns } = useTableView(baseColumns, props.persistence, props.getCustomValue);
+  const { view, change, error, loading, saving, columns } = useTableView(baseColumns, props.persistence, props.getCustomValue);
   const styles = useStyles();
   const [picker, setPicker] = useState(false);
   const [search, setSearch] = useState("");
@@ -265,6 +268,7 @@ export function ResourceTable<T>(props: ResourceTableProps<T>) {
         const filters = { ...view.filters }; delete filters[id]; update({ ...view, filters });
       }}>Remove</Button>
     </Text>)}
+    {(loading || saving) && <Text role="status">{loading ? "Loading saved view preferences…" : "Saving view preferences…"}</Text>}
     {(error || exportError) && <Text role="alert">{[error, exportError].filter(Boolean).join(" ")}</Text>}
     <div className={styles.scroll} role="region" aria-label={label} tabIndex={0}>
       <DataGrid key={JSON.stringify(view.columns)} items={displayed} columns={gridColumns} getRowId={props.getRowId} sortable={false} focusMode="composite"

@@ -1,11 +1,13 @@
+import "../../../test/configurationStore";
 import { beforeEach, describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
 import { ResultsTable } from "./ResultsTable";
 import type { DeepScanRow } from "../data";
+import { configurationStore } from "../../../shared/saved-configurations";
 
 function LocationProbe() {
   const location = useLocation();
@@ -102,7 +104,7 @@ describe("ResultsTable", () => {
     expect(screen.getByText("1 matching / 2 loaded")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(screen.getByText(/Scan evidence — Agent Two/)).toBeInTheDocument();
-    const stored = localStorage.getItem("ppcoe.deep-inventory.results.v1:copilot-agents-dataverse");
+    const stored = JSON.stringify((await configurationStore.find("table-view", "ppcoe.deep-inventory.results.v1:copilot-agents-dataverse"))?.envelope?.value);
     expect(stored).toContain("Two");
     expect(stored).not.toContain("agent-2");
     expect(stored).not.toContain("Recurrence");
@@ -110,7 +112,7 @@ describe("ResultsTable", () => {
     view.rerender(makeTable([AGENT_ROW], "admin-apps"));
     expect(screen.getByRole("button", { name: "Agent One" })).toBeInTheDocument();
     view.rerender(makeTable([AGENT_ROW, second]));
-    expect(screen.queryByRole("button", { name: "Agent One" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Agent One" })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Agent Two" })).toBeInTheDocument();
   });
 });

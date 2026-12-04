@@ -20,9 +20,31 @@ Dataverse, admin connectors, flows or admin-access gate.
 | **Other/Solution.xml** | Solution manifest (unique name, **version**, dependencies, root components) |
 | **Other/Customizations.xml** | Connection references, root component declarations |
 | **CanvasApps/\<appName\>.meta.xml** | Code App metadata stub for PP CoE Code App |
+| **Entities/msftcsa_SavedConfiguration/** | User-owned saved queries, dashboards and table views stored as versioned JSON |
 
 > Compiled Code App bundles are ignored. Packaging builds fresh assets and
 > rewrites package URIs in a private staging copy, never in tracked metadata.
+
+### Saved configuration table
+
+CoE includes one user/team-owned table, `msftcsa_savedconfiguration`
+(entity set `msftcsa_savedconfigurations`). Its six application columns are
+`msftcsa_name` (text, 200 characters), `msftcsa_kind` (text, 50),
+`msftcsa_configurationkey` (text, 200), `msftcsa_targettenant` (text, 36),
+`msftcsa_payload` (multiline text, 1,048,576) and `msftcsa_schemaversion`
+(positive whole number). Dataverse supplies the row ID, owner and timestamps.
+
+Configure the destination's app-user security role with user-level Create,
+Read, Write and Delete privileges on this table. Ownership and Dataverse
+security enforce access; the target-tenant column is a data partition, not
+an authorization boundary. Administrator validation does not establish that
+an ordinary user's role is configured correctly.
+
+Solutions transport the table schema, not users' configuration records.
+Saved items remain in the hosting Dataverse environment when browser data
+is cleared; moving to another environment requires a separate data
+migration or backup/restore. Existing browser-only items must be explicitly
+imported into the intended tenant before clearing their browser data.
 
 **CoE Assistant retirement (source changes only):** The deleted
 `msftcsa_PPCoEAgent` and its topics/knowledge components have been removed
@@ -75,6 +97,9 @@ both installed applications, rejects concurrent destination changes, and imports
 with stage-and-upgrade. Post-import checks cover app identities, installed
 version, logical references, HTTP dependencies, flow invokers/activation,
 unchanged destination bindings, OAuth record identities and the unrelated app.
+Installed registration checks read the app's actual Dataverse database references
+and require its registered tables and solution dependencies; expected configuration
+is not substituted for missing installed metadata.
 GitHub Deployments records (`validation-<app>`) retain successful input
 fingerprints independently, so partial failures do not redeploy an unchanged
 successful app. Documentation/test-only changes are excluded from fingerprints.
@@ -95,6 +120,20 @@ in GitHub. Recovery requires an explicitly authorized roll-forward rebuild of
 the prior source with a higher solution version, not an automatic downgrade.
 Structural checks do not prove player consent or delegated connector access;
 verify those in the destination app after the first deployment.
+
+For the specific post-import checker defect that omitted `DatabaseReferences`,
+`scripts/reconcile_managed_deployment.py` can retrospectively verify the exact
+failed deployment using its retained recovery artifact. Run it locally from a
+clean, push-CI-verified checker checkout against the approved target, supplying
+the exact repository, deployment ID, run ID and source SHA, a private recovery-key
+path and a durable private artifact directory. Never upload the recovery key.
+It authenticates and decrypts the original before/package/failure evidence,
+checks package identity and provenance, and reruns the live installed contracts.
+It preserves encrypted package and verified-after evidence before recording a
+timestamped retrospective success status on that exact deployment. It does not
+import a solution, change the original workflow conclusion, replace its artifact
+reference, or bypass version/drift checks. Expired recovery evidence, registration
+changes, unrelated state changes and other failures require investigation instead.
 
 Before publishing, run `node --test scripts/connection-config.test.mjs` from
 the repository root. This checks that each exported flow's invoker connections
@@ -455,7 +494,10 @@ node scripts\pull-solution.mjs --app cost-controls --environment "https://<devel
 The tool checks the explicit environment, exports both package types, validates
 their real names/types and registrations, removes compiled bundles, source
 connection bindings and environment-variable defaults/current values, and rejects
-literal OAuth credentials or signed download URLs. It preserves flow invoker
+literal OAuth credentials or signed download URLs. Export-generated connector
+display-icon URLs are omitted from app registration snapshots, since they can
+contain temporary signed asset links; functional URLs remain subject to the
+credential check. It preserves flow invoker
 aliases. Raw temporary exports are deleted even on failure. Review the remaining
 content too: automatic sanitization is not a general secret/tenant-data detector.
 
@@ -475,6 +517,12 @@ node scripts\deploy-solution.mjs --fingerprint "<private-capture>\unmanaged\src"
 The successful deployment prints the next fingerprint. Review/approve it before
 updating the corresponding GitHub environment variable. Any intervening maker
 change invalidates approval instead of being silently overwritten.
+
+Fingerprints normalize export-generated flow runtime names only when the same
+hint carries a valid stable workflow entity ID. Workflow IDs, invoker aliases,
+dependencies and all other metadata remain protected. Recompute and review
+previously approved fingerprints after this normalization changes; old hashes
+are not silently accepted.
 
 ---
 

@@ -4,6 +4,7 @@ import { DismissRegular, FilterRegular } from "@fluentui/react-icons";
 import { MANAGED_APP_SCENARIO, type ConsumptionGrain } from "../../shared/credit-reports";
 import { CreditInventoryMatching } from "./CreditInventoryMatching";
 import { CreditReportRetention } from "./CreditReportRetention";
+import { CreditReportAreas } from "./CreditReportAreas";
 import { useCreditStyles } from "./styles";
 import type { useCreditDashboard } from "./useCreditDashboard";
 
@@ -26,10 +27,11 @@ const filterLabels: Record<string, string> = {
   family: "Schema", group: "Group", product: "Product", feature: "Feature", channel: "Channel",
   model: "Model", tool: "Tool", search: "Search",
   scenarioName: "Scenario",
+  knowledgeSource: "Knowledge source",
 };
 
-export function CreditDashboardControls({ dashboard, onManage, matchingInline = false, managedApps = false }: {
-  dashboard: ReturnType<typeof useCreditDashboard>; onManage: () => void; matchingInline?: boolean; managedApps?: boolean;
+export function CreditDashboardControls({ dashboard, onManage, matchingInline = false, managedApps = false, onCompare }: {
+  dashboard: ReturnType<typeof useCreditDashboard>; onManage: () => void; matchingInline?: boolean; managedApps?: boolean; onCompare?: () => void;
 }) {
   const styles = useCreditStyles(), controls = useControlStyles(), panelId = useId(), { source } = dashboard;
   const [open, setOpen] = useState(false);
@@ -46,6 +48,7 @@ export function CreditDashboardControls({ dashboard, onManage, matchingInline = 
   }), [resourceRows, source.resources.rows, source.funding.rows, managedApps]);
   const active = Object.entries(source.filter).filter((entry): entry is [string, string] => typeof entry[1] === "string" && (entry[1] !== "" || entry[0] === "group"));
   const report = source.resources.report || source.funding.report;
+  const resource = source.filter.resourceKey ? source.resources.rows.find((row) => row.resourceKey === source.filter.resourceKey) : undefined;
   const readableFilter = (key: string, value: string) => key === "resourceKey"
     ? source.resources.rows.find((row) => row.resourceKey === value)?.resourceName || value
     : key === "environmentId" ? options.environments.find(([id]) => id === value)?.[1] || value
@@ -67,6 +70,16 @@ export function CreditDashboardControls({ dashboard, onManage, matchingInline = 
     </div>
     {report?.observedRange && <Text className={controls.status}>Loaded dates: {report.observedRange.startDate} - {report.observedRange.endDate} UTC · Blank dates use the loaded report range.</Text>}
     <CreditReportRetention />
+    {source.resources.report && <CreditReportAreas report={source.resources.report} />}
+    {source.funding.report && <CreditReportAreas report={source.funding.report} />}
+    {source.filter.environmentIds && <div className={styles.row}>
+      <Text>{source.filter.environmentIds.length} comparison environments selected · Consumption only</Text>
+      <Button size="small" appearance="subtle" onClick={() => source.change({ environmentIds: undefined, environmentId: undefined })}>Include all comparison environments</Button>
+    </div>}
+    {source.comparisonReturn && <Button className={styles.button} onClick={source.returnToComparison}>Back to environment comparison</Button>}
+    {resource?.schemaName && onCompare && <Button className={styles.button} onClick={() => {
+      source.change({ family: resource.schemaName, resourceKey: undefined, environmentId: undefined, environmentIds: undefined }); onCompare();
+    }}>Compare matching schema deployments</Button>}
     {active.length > 0 && <div className={styles.row} aria-label="Active reporting filters">
       {active.map(([key, value]) => <Button key={key} size="small" appearance="subtle" icon={<DismissRegular />} iconPosition="after"
         aria-label={`Clear ${filterLabels[key] || key}: ${readableFilter(key, value)}`} onClick={() => source.change({ [key]: undefined })}>

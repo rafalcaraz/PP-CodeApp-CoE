@@ -118,6 +118,8 @@ describe("AgentDetail smoke", () => {
       expect(screen.getAllByText("Copilot Agent").length).toBeGreaterThan(0);
     });
     expect(getAgent).toHaveBeenCalledWith("agent-1", undefined);
+    expect(screen.getByText("Agent ID:")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy Agent ID" })).toBeVisible();
   });
 
   it("passes envId from the URL query to getAgent", async () => {

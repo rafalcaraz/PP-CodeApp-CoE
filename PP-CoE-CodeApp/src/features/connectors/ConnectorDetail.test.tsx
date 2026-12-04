@@ -141,6 +141,8 @@ describe("ConnectorDetail", () => {
     renderView();
 
     expect(await screen.findAllByText("SQL Server")).toHaveLength(2);
+    expect(screen.getByText("Connector ID:")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Copy Connector ID" })).toHaveLength(2);
     expect(screen.getByText("Connect to SQL Server data.")).toBeInTheDocument();
     expect(screen.getByText("24")).toBeInTheDocument();
     expect(screen.getByText("16")).toBeInTheDocument();
