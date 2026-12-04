@@ -9,7 +9,27 @@ import { packSolution } from "./pack-solution.mjs";
 import { pullSolution } from "./pull-solution.mjs";
 import { runCommand } from "./push-code-app.mjs";
 import { sanitizeSolution } from "./solution-snapshot.mjs";
-import { verifySolutionDirectory } from "./verify-code-app-export.mjs";
+import { readJsonElement, verifySolutionDirectory } from "./verify-code-app-export.mjs";
+
+function fingerprintText(file, text) {
+  const normalized = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  if (!file.endsWith(".meta.xml")) return normalized;
+  return normalized.replace(/<ConnectionReferences>[\s\S]*?<\/ConnectionReferences>/g, (element) => {
+    const references = readJsonElement(element, "ConnectionReferences");
+    for (const reference of Object.values(references)) {
+      if (reference.id?.toLowerCase() !== "/providers/microsoft.powerapps/apis/shared_logicflows") continue;
+      for (const hints of [reference.parameterHints, reference.parameterHintsV2]) {
+        if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(hints?.workflowEntityId?.value ?? "")
+          && typeof hints?.workflowName?.value === "string") {
+          // Exports regenerate runtime names; the stable workflow identity and graph remain hashed.
+          hints.workflowName.value = "<export-runtime-name>";
+        }
+      }
+    }
+    const encoded = JSON.stringify(references).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return `<ConnectionReferences>${encoded}</ConnectionReferences>`;
+  });
+}
 
 export function snapshotFingerprint(directory) {
   const hash = createHash("sha256");
@@ -22,7 +42,7 @@ export function snapshotFingerprint(directory) {
         hash.update(path.relative(directory, file).split(path.sep).join("/")).update("\0");
         const content = readFileSync(file);
         hash.update(/\.(json|xml|txt)$/i.test(file)
-          ? content.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n")
+          ? fingerprintText(file, content.toString("utf8"))
           : content);
         hash.update("\0");
       }

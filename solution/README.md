@@ -494,7 +494,10 @@ node scripts\pull-solution.mjs --app cost-controls --environment "https://<devel
 The tool checks the explicit environment, exports both package types, validates
 their real names/types and registrations, removes compiled bundles, source
 connection bindings and environment-variable defaults/current values, and rejects
-literal OAuth credentials or signed download URLs. It preserves flow invoker
+literal OAuth credentials or signed download URLs. Export-generated connector
+display-icon URLs are omitted from app registration snapshots, since they can
+contain temporary signed asset links; functional URLs remain subject to the
+credential check. It preserves flow invoker
 aliases. Raw temporary exports are deleted even on failure. Review the remaining
 content too: automatic sanitization is not a general secret/tenant-data detector.
 
@@ -514,6 +517,12 @@ node scripts\deploy-solution.mjs --fingerprint "<private-capture>\unmanaged\src"
 The successful deployment prints the next fingerprint. Review/approve it before
 updating the corresponding GitHub environment variable. Any intervening maker
 change invalidates approval instead of being silently overwritten.
+
+Fingerprints normalize export-generated flow runtime names only when the same
+hint carries a valid stable workflow entity ID. Workflow IDs, invoker aliases,
+dependencies and all other metadata remain protected. Recompute and review
+previously approved fingerprints after this normalization changes; old hashes
+are not silently accepted.
 
 ---
 
