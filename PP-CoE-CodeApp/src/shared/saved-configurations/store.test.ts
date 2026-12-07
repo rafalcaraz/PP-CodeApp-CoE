@@ -16,6 +16,19 @@ const transport = {
 };
 beforeEach(() => { records = new Map(); vi.clearAllMocks(); transport.scope.mockResolvedValue({ tenantId, userId }); });
 describe("acknowledged immutable configuration revisions", () => {
+  it("keeps research definitions distinct by kind and enforces existing identity safeguards", async () => {
+    const store = createConfigurationStore(transport);
+    await store.save("query", "same", "Query", { ordinary: true });
+    const research = await store.save("maker-research-query", "same", "Research", { version: 1 });
+    expect((await store.find("query", "same"))?.record.id).not.toBe(research.record.id);
+    expect((await store.find("maker-research-query", "same"))?.envelope?.value).toEqual({ version: 1 });
+    transport.scope.mockResolvedValue({ tenantId, userId: otherUser });
+    expect(await store.find("maker-research-query", "same")).toBeUndefined();
+    await expect(store.save("maker-research-query", "same", "Research", {}, research)).rejects.toThrow("different scope");
+    transport.scope.mockResolvedValue({ tenantId: otherUser, userId });
+    expect(await store.list()).toEqual([]);
+    await expect(store.save("maker-research-query", "same", "Research", {}, research)).rejects.toThrow("different scope");
+  });
   it("atomically rejects concurrent revisions without losing the winner or caller's value", async () => {
     const store = createConfigurationStore(transport);
     const initial = await store.save("query", "q", "Query", { id: "q", clauses: [] });

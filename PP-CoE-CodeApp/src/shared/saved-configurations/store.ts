@@ -1,4 +1,4 @@
-export type ConfigurationKind = "query" | "dashboard" | "table-view" | "favorite";
+export type ConfigurationKind = "query" | "maker-research-query" | "dashboard" | "table-view" | "favorite";
 export interface ConfigurationScope { tenantId: string; userId: string }
 export interface ConfigurationRecord {
   id: string;

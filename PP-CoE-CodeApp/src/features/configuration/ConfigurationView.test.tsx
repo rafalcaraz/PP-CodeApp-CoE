@@ -1,10 +1,11 @@
 import { createRecord, listRecords, records } from "../../test/configurationStore";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import { ConfigurationView } from "./ConfigurationView";
-import { browserConfigurations, configurationStore, importBrowserConfiguration } from "./data";
+import { browserConfigurations, configurationHref, configurationStore, importBrowserConfiguration, validConfiguration } from "./data";
+import { createMakerResearchQuery } from "../../data/savedQueries";
 
 const query = { id: "q_legacy", name: "Legacy query", description: "", source: "raw", clauses: [{ $type: "count" }], createdAt: "2025-01-01", updatedAt: "2025-01-01" };
 afterEach(cleanup);
@@ -12,6 +13,35 @@ function mount() {
   render(<FluentProvider theme={webLightTheme}><MemoryRouter><ConfigurationView /></MemoryRouter></FluentProvider>);
 }
 describe("Configuration management", () => {
+  it("validates, filters, opens and soft-deletes distinct Maker Research templates", async () => {
+    const definition = await createMakerResearchQuery({
+      name: "Research template", description: "", source: "raw", clauses: [], pageSize: 100,
+      relationship: "ownerId", agentsOnly: false, exercise: "summary",
+      presentation: { Agents: { version: 1, columns: ["name", "harness"], widths: {} } },
+      followup: { message: "Please review your resources.", signature: "Admin team" },
+    });
+    expect(validConfiguration("maker-research-query", definition)).toBe(true);
+    expect(validConfiguration("maker-research-query", JSON.parse(JSON.stringify(definition)))).toBe(true);
+    expect(validConfiguration("maker-research-query", { ...definition, followup: { ...definition.followup, recipient: "private" } })).toBe(false);
+    expect(validConfiguration("maker-research-query", { ...definition, makerId: "bound" })).toBe(false);
+    expect(configurationHref("maker-research-query", "id / ?")).toBe("/maker-research?load=id%20%2F%20%3F");
+    await configurationStore.save("query", query.id, query.name, query);
+    function Location() {
+      const location = useLocation();
+      return <output aria-label="Current route">{location.pathname}{location.search}</output>;
+    }
+    render(<FluentProvider theme={webLightTheme}><MemoryRouter><ConfigurationView /><Location /></MemoryRouter></FluentProvider>);
+    await screen.findByLabelText("Saved configurations");
+    fireEvent.change(screen.getByLabelText("Configuration type"), { target: { value: "maker-research-query" } });
+    expect(screen.queryByText("Legacy query")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(screen.getByLabelText("Current route")).toHaveTextContent(`/maker-research?load=${definition.id}`);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete configuration" }));
+    await screen.findByText("No matching saved configurations.");
+    expect((await configurationStore.list()).map((row) => row.record.kind)).toEqual(["query"]);
+    expect(records.size).toBe(3);
+  });
   it("requires explicit tenant review before importing and retains originals on repeated imports", async () => {
     const original = JSON.stringify([query, null, { ...query, id: "invalid", pageSize: -1 }]);
     localStorage.setItem("ppcoe.savedQueries.v1", original);

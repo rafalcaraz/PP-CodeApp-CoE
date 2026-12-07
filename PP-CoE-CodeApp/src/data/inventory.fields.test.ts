@@ -71,6 +71,24 @@ describe("FIELDS_BY_RESOURCE_TYPE", () => {
     }
   });
 
+  it("offers schema-backed site fields only for explicit Power Pages scope", () => {
+    const fields = getFieldSuggestions([ResourceType.PowerPagesSite], "filter");
+    for (const [property, kind] of [
+      ["environmentId", "string"], ["ownerId", "string"], ["lastModifiedAt", "date"],
+      ["status", "string"], ["anonymousAccessAllowed", "boolean"], ["provisioningState", "string"],
+      ["maintenanceMode", "boolean"], ["siteVisibility", "string"], ["customSiteUrl", "string"],
+      ["siteType", "string"], ["siteUrl", "string"],
+    ]) {
+      expect(fields).toContainEqual(expect.objectContaining({ path: `properties.${property}`, kind }));
+    }
+    const paths = fields.map((field) => field.path);
+    expect(paths).not.toContain("properties.appType");
+    expect(paths).not.toContain("__connector");
+    expect(getFieldSuggestions([], "filter").map((field) => field.path)).not.toContain("properties.siteVisibility");
+    expect(getFieldSuggestions([ResourceType.PowerPagesSite], "dateField").map((field) => field.path))
+      .toEqual(["properties.createdAt", "properties.lastModifiedAt"]);
+  });
+
   it("agents include the rich Copilot Studio fields", () => {
     const paths = FIELDS_BY_RESOURCE_TYPE[ResourceType.CopilotStudioAgent].map(
       (f) => f.path

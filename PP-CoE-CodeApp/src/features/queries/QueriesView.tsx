@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface,
-  DialogTitle, Dropdown, Field, Input, Option, Spinner, Tab, TabList, Text, Textarea,
+  DialogTitle, Dropdown, Field, Input, Option, Spinner, Text, Textarea,
   makeStyles, tokens,
 } from "@fluentui/react-components";
 import { ArrowDownloadRegular, CopyRegular, PlayRegular, SaveRegular } from "@fluentui/react-icons";
 import {
-  ALL_RESOURCE_TYPES, QUERY_TEMPLATES, buildClausesFromSpec, buildQueryExecutionPlan, hasPairedOperationFilters, queryFilters, resourceTypeShort, validateQuerySpec,
-  type QuerySpec, type ResourceTypeValue,
+  QUERY_TEMPLATES, buildClausesFromSpec, buildQueryExecutionPlan, hasPairedOperationFilters, queryFilters, validateQuerySpec,
+  type QuerySpec,
 } from "../../data/inventory";
 import { getFieldSuggestions } from "../../data/inventory.fields";
 import {
@@ -19,7 +19,7 @@ import { downloadCsv, rowsToCsv } from "../../utils/csv";
 import { useConnectorCatalog } from "../../shared/connector-catalog";
 import { buildDynamicQueryTemplates } from "./dynamicTemplates";
 import type { ResourceItem } from "../../generated/models/PowerPlatformforAdminsV2Model";
-import { ConditionBuilder } from "./ConditionBuilder";
+import { QueryEditorFields } from "./QueryEditorFields";
 import { typedFilterErrors } from "./filterModel";
 import { ErrorPane } from "../../components/Status";
 import { QueryResults } from "./QueryResults";
@@ -313,41 +313,13 @@ export function QueriesView() {
       <div className={styles.row}><Text as="h2" weight="semibold">Query draft</Text>
         {loaded && <Badge appearance="outline" color={dirty ? "warning" : "success"}>{loaded.name}{dirty ? " - unsaved changes" : " - saved"}</Badge>}
       </div>
-      <TabList selectedValue={draft.mode} onTabSelect={(_e, d) => switchMode(d.value as BuilderMode)}>
-        <Tab value="basic">Basic</Tab><Tab value="advanced" disabled={paired}>Advanced</Tab>
-      </TabList>
-      {draft.mode === "basic" ? <>
-        {paired && <Text className={styles.notice}>Connector-specific operation evidence requires a complete candidate scan, then exact local pairing. Raw clauses and Advanced conversion are unavailable for this draft. Reusable JSON preserves the builder spec; raw dashboard conversion is not supported.</Text>}
-        {draft.advancedText && <Text className={styles.notice}>Basic and Advanced are separate drafts. Returning to Basic does not translate Advanced edits.</Text>}
-        <Field label="Resource types">
-          <Dropdown className={styles.control} multiselect value={draft.spec.resourceTypes.length ? draft.spec.resourceTypes.map(resourceTypeShort).join(", ") : "All reportable resources"}
-            selectedOptions={draft.spec.resourceTypes} onOptionSelect={(_e, d) => changeDraft({ spec: { ...draft.spec, resourceTypes: d.selectedOptions as ResourceTypeValue[] }, columns: undefined })}>
-            {ALL_RESOURCE_TYPES.map((t) => <Option key={t} value={t} text={resourceTypeShort(t)}>{resourceTypeShort(t)}</Option>)}
-          </Dropdown>
-        </Field>
-        <ConditionBuilder spec={draft.spec} fields={fields} onChange={(conditions) => updateSpec({ conditions, filters: [] })} />
-        <div className={styles.row}>
-          <Field label="Sort field (or type a path)" className={styles.field}>
-            <Input list="query-sort-fields" value={draft.spec.orderField} onChange={(_e, d) => updateSpec({ orderField: d.value })} />
-            <datalist id="query-sort-fields">{getFieldSuggestions(draft.spec.resourceTypes, "sort").map((f) => <option key={f.path} value={f.path}>{f.label}</option>)}</datalist>
-          </Field>
-          <Field label="Sort direction"><Dropdown className={styles.control} value={draft.spec.orderDirection === "asc" ? "Ascending" : "Descending"} selectedOptions={[draft.spec.orderDirection]}
-            onOptionSelect={(_e, d) => updateSpec({ orderDirection: d.optionValue as "asc" | "desc" })}><Option value="asc">Ascending</Option><Option value="desc">Descending</Option></Dropdown></Field>
-        </div>
-      </> : <>
-        <Text className={styles.notice}>Advanced is an independent clauses draft. Relative dates copied from Basic remain dynamic. Basic edits are not automatically merged.</Text>
-        <Button onClick={() => {
+      <QueryEditorFields spec={draft.spec} mode={draft.mode} advancedText={draft.advancedText} fields={fields} paired={paired}
+        onModeChange={switchMode} onAdvancedChange={(advancedText) => changeDraft({ advancedText })}
+        onSpecChange={(patch) => patch.resourceTypes ? changeDraft({ spec: { ...draft.spec, ...patch }, columns: undefined }) : updateSpec(patch)}
+        onReplaceAdvanced={() => {
           const seed = JSON.stringify(builderClauses, null, 2);
           changeDraft({ advancedText: seed, advancedSeed: seed });
-        }}>Replace Advanced with current Basic clauses</Button>
-        <Field label="Advanced clauses JSON">
-          <Textarea rows={12} resize="vertical" className={styles.textarea} value={draft.advancedText}
-            onChange={(_e, d) => changeDraft({ advancedText: d.value })} />
-        </Field>
-      </>}
-      <Field label="Page size (1-500)" className={styles.field}>
-        <Input type="number" min={1} max={500} value={String(draft.spec.limit)} onChange={(_e, d) => updateSpec({ limit: Number(d.value) })} />
-      </Field>
+        }} />
       {!!validation.length && <div role="alert" className={styles.error}>{validation.map((v, i) => <div key={i}>{v}</div>)}</div>}
       <div className={styles.row}>
         <Button appearance="primary" icon={<PlayRegular />} disabled={!!busy || !!validation.length || !clauses.length} onClick={() => void run()}>{busy === "run" ? "Running..." : "Run query"}</Button>

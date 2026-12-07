@@ -52,4 +52,14 @@ describe("Queries workspace", () => {
     expect(resultViewKey([1, 2], clauses)).toBe(resultViewKey([3], clauses));
     expect(resultViewKey([1], clauses)).not.toContain("rows");
   });
+  it("requires environment-qualified Power Pages identity, including projected environment paths", () => {
+    const site = { name: "shared-site-id", type: ResourceType.PowerPagesSite };
+    expect(resourceIdentity(site)).toBeNull();
+    expect(resourceIdentity({ ...site, properties: { environmentId: " " } })).toBeNull();
+    const first = resourceIdentity({ ...site, properties: { environmentId: " env-one " } });
+    const second = resourceIdentity({ ...site, "properties.environmentId": "env-two" });
+    expect(first).toEqual({ ...site, environmentId: "env-one" });
+    expect(second).toEqual({ ...site, environmentId: "env-two" });
+    expect(first).not.toEqual(second);
+  });
 });

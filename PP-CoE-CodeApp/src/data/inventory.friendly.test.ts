@@ -57,6 +57,12 @@ describe("friendlyResourceType", () => {
     expect(friendlyResourceType(ResourceType.CodeApp)).toBe("Code and vibe apps");
     expect(friendlyResourceType(ResourceType.AppBuilderApp)).toBe("Managed and App Builder apps");
   });
+
+  it("labels Power Pages for explicit preview selection and resource results", () => {
+    expect(friendlyResourceType(ResourceType.PowerPagesSite)).toBe("Power Pages sites (Preview)");
+    expect(shortResourceType(ResourceType.PowerPagesSite)).toBe("Power Pages site");
+    expect(resourceTypeShort(ResourceType.PowerPagesSite)).toBe("Power Pages site (Preview)");
+  });
 });
 
 describe("shortResourceType / resourceTypeShort", () => {

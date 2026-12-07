@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Button, Checkbox, DataGrid, DataGridBody, DataGridCell, DataGridHeader, DataGridHeaderCell,
   DataGridRow, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger,
@@ -26,6 +26,12 @@ const useStyles = makeStyles({
   label: { flex: "1 1 160px" },
   width: { width: "90px" },
   muted: { color: tokens.colorNeutralForeground3 },
+  pickerSurface: { width: "min(1100px, calc(100vw - 48px))", maxWidth: "calc(100vw - 48px)" },
+  pickerLayout: {
+    display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: tokens.spacingHorizontalL,
+    "@media (max-width: 720px)": { gridTemplateColumns: "minmax(0, 1fr)" },
+  },
+  reference: { minWidth: 0, maxHeight: "65vh", overflowY: "auto" },
 });
 const operatorLabels: Record<FilterOperator, string> = {
   contains: "Contains", equals: "Equals", gt: "Greater than", lt: "Less than",
@@ -106,13 +112,17 @@ export interface ResourceTableProps<T> {
   pageResetKey?: string;
   exportDisabled?: boolean;
   getCustomValue?: (row: T, path: string) => unknown;
+  initialView?: TableView;
+  onViewChange?: (view: TableView) => void;
+  renderColumnReference?: (firstDisplayedRow: T | undefined, choosePath: (path: string) => void) => ReactNode;
 }
 export function ResourceTable<T>(props: ResourceTableProps<T>) {
   return <PersistentResourceTable key={`${props.persistence?.storage ?? "remote"}:${props.persistence?.key ?? ""}`} {...props} />;
 }
 function PersistentResourceTable<T>(props: ResourceTableProps<T>) {
   const { columns: baseColumns, rows, label, pageSize } = props;
-  const { view, change, error, loading, saving, columns } = useTableView(baseColumns, props.persistence, props.getCustomValue);
+  const { view, change, error, loading, saving, columns } = useTableView(baseColumns, props.persistence, props.getCustomValue,
+    { initialView: props.initialView, onViewChange: props.onViewChange });
   const styles = useStyles();
   const [picker, setPicker] = useState(false);
   const [search, setSearch] = useState("");
@@ -192,7 +202,8 @@ function PersistentResourceTable<T>(props: ResourceTableProps<T>) {
   };
   const columnPicker = <Dialog open={picker} onOpenChange={(_e, data) => setPicker(data.open)}>
     <DialogTrigger disableButtonEnhancement><Button aria-expanded={picker}>Columns</Button></DialogTrigger>
-    <DialogSurface><DialogBody><DialogTitle>Columns</DialogTitle><DialogContent>
+    <DialogSurface className={props.renderColumnReference ? styles.pickerSurface : undefined}><DialogBody><DialogTitle>Columns</DialogTitle><DialogContent>
+      <div className={props.renderColumnReference ? styles.pickerLayout : undefined}>
       <div className={styles.controls}>
         <Input aria-label="Search columns" value={search} placeholder="Search columns" onChange={(_e, data) => setSearch(data.value)} />
         <Button onClick={() => { setCustomEditor({ path: "", label: "", kind: "string" }); setCustomError(""); }}>Add custom column</Button>
@@ -250,6 +261,13 @@ function PersistentResourceTable<T>(props: ResourceTableProps<T>) {
             </div>;
           })}
         </div>
+      </div>
+      {props.renderColumnReference && <aside className={styles.reference} aria-label="Column property reference">
+        {props.renderColumnReference(displayed[0], (path) => {
+          setCustomEditor((current) => ({ path, label: current?.id ? "" : current?.label ?? "", kind: current?.id ? "string" : current?.kind ?? "string" }));
+          setCustomError("");
+        })}
+      </aside>}
       </div>
     </DialogContent><DialogActions><Button onClick={() => setPicker(false)}>Done</Button></DialogActions></DialogBody></DialogSurface>
   </Dialog>;

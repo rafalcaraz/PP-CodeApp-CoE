@@ -208,6 +208,20 @@ const COPILOT_STUDIO_AGENT_FIELDS: InventoryField[] = [
   { path: "properties.powerPlatformConnectors", label: "Connectors (raw array)", kind: "array", group: "Connectors" },
 ];
 
+/** Schema-backed preview fields; missing values remain unavailable. */
+const POWER_PAGES_SITE_FIELDS: InventoryField[] = [
+  ...COMMON_OWNERSHIP,
+  { path: "properties.lastModifiedAt", label: "Last modified at", kind: "date", group: "Lifecycle" },
+  { path: "properties.status", label: "Status", kind: "string", group: "Lifecycle" },
+  { path: "properties.anonymousAccessAllowed", label: "Anonymous access allowed", kind: "boolean", group: "Governance" },
+  { path: "properties.provisioningState", label: "Provisioning state", kind: "string", group: "Lifecycle" },
+  { path: "properties.maintenanceMode", label: "Maintenance mode", kind: "boolean", group: "Governance" },
+  { path: "properties.siteVisibility", label: "Site visibility", kind: "string", group: "Governance" },
+  { path: "properties.customSiteUrl", label: "Custom site URL", kind: "string", group: "Identity" },
+  { path: "properties.siteType", label: "Site type", kind: "string", group: "Identity" },
+  { path: "properties.siteUrl", label: "Site URL", kind: "string", group: "Identity" },
+];
+
 /** Fields specific to Environments (`microsoft.powerplatform/environments`).
  *  Environments don't have ownerId / quarantine; their lifecycle fields
  *  are also slightly different (no createdBy in some tenants — keep the
@@ -256,6 +270,7 @@ export const FIELDS_BY_RESOURCE_TYPE: Record<ResourceTypeValue, InventoryField[]
   [ResourceType.AgentFlow]: [...BASE_FIELDS, ...FLOW_SHARED],
   [ResourceType.WorkflowAgentFlow]: [...BASE_FIELDS, ...FLOW_SHARED],
   [ResourceType.CopilotStudioAgent]: [...BASE_FIELDS, ...COPILOT_STUDIO_AGENT_FIELDS],
+  [ResourceType.PowerPagesSite]: [...BASE_FIELDS, ...POWER_PAGES_SITE_FIELDS],
   [ResourceType.Environment]: [...BASE_FIELDS, ...ENVIRONMENT_FIELDS],
   [ResourceType.EnvironmentGroup]: [...BASE_FIELDS, ...ENVIRONMENT_GROUP_FIELDS],
   [ResourceType.Connector]: [...CONNECTOR_BASE_FIELDS, ...CONNECTOR_FIELDS],
