@@ -91,7 +91,8 @@ export function resourceIdentity(row: unknown): { name: string; type: string; en
   if (typeof name !== "string" || !name || typeof type !== "string" || !type) return null;
   const environment = getPath(row, "properties.environmentId");
   const environmentId = typeof environment === "string" ? environment.trim() : "";
-  const environmentOwned = type.startsWith("microsoft.powerapps/") || type.startsWith("microsoft.powerautomate/") || type === ResourceType.CopilotStudioAgent;
+  const environmentOwned = type.startsWith("microsoft.powerapps/") || type.startsWith("microsoft.powerautomate/") ||
+    type === ResourceType.CopilotStudioAgent || type === ResourceType.PowerPagesSite;
   if (environmentOwned && !environmentId) return null;
   return { name, type, environmentId };
 }

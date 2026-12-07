@@ -1,5 +1,176 @@
 # Queries investigation workspace
 
+## Maker Research
+
+For architecture, query/result contracts, safety invariants and extension
+guidance, see [Maker Research design](maker-research-design.md).
+
+Open **Insights > Maker Research** for a read-only maker investigation. Start
+with one or more selected environments, or explicitly opt into **All environments**.
+Search environments by name or ID, remove individual selections, or add a GUID
+or `Default-<tenant-guid>` manually. Empty selection never means All. Switching
+All off restores the previous selections. The built-in exercises find a maker's
+resources, combine maker counts across the selected environment scope, or drill
+into a maker while retaining that same scope. Attribution defaults to **Created by**;
+**Currently owned by** is a distinct alternative, not a fallback.
+
+Enter an Entra object GUID or resolve an exact email/UPN. Ambiguous email matches
+require selection. A lookup miss does not establish a deleted account: the GUID
+can identify a service principal or another identity absent from the user table.
+Directory lookup is bounded and on demand; if email filtering is unsupported or
+denied in the deployed virtual table, use a GUID instead. Existing identity
+chips reuse the shared cache without enumerating users.
+
+Choose **Query-first discovery** in Investigation approach when the resource
+criteria come first, rather than a particular maker. For example, choose the
+**Standard-harness agents** starter and selected environments or All
+environments. The query contains resource filters plus the executed environment
+scope, not a maker predicate. Resource templates remain reusable and unbound.
+Basic resource queries support maker review; Advanced output is inspection-only.
+
+Load every result page, then choose **Prepare maker review**. The app resolves
+only creator/owner GUIDs referenced by that complete result. Review Created,
+Currently owned, Both (overlap), and distinct resource counts. Do not sum those
+overlapping maker counts to calculate total matching resources.
+
+**Owner follow-ups** includes only current owners and their currently owned
+matches. Creator-only appearances never become recipients automatically.
+Each recipient needs a resolved user with reported mail; missing mail does not
+fall back to UPN. Disabled accounts, invalid mail and duplicate owner addresses
+need review. Lookup misses do not prove an account is deleted or identify an SPN
+or group. Cancel/retry pending or failed lookups, or download **identity
+exceptions** with affected resources, original GUIDs, roles and reasons.
+
+Review individual owner drafts, copy email/download full owner CSV, and navigate
+Ready / not simulated, Simulated sent, or Needs attention. Edits remain isolated
+per owner while navigating. **Simulate send** and **Simulate send all ready**
+record temporary progress only; no email is sent. Bulk confirmation excludes
+ineligible/already-simulated entries. Editing content or changing output columns
+returns affected drafts to Ready. A new run, stale query, approach change,
+leaving or reloading discards this review and simulated progress. Query-first
+outreach never accepts partial inventory.
+
+Research explicitly covers canvas, model-driven, code and managed/App Builder
+apps; cloud, agent and workflow agent flows; Copilot Studio agents; and
+**Power Pages sites (preview)**. First-party Dynamics agents whose schema names
+start with `msdyn_` are excluded. The agents-only shortcut retains the same
+attribution and environment controls. Power Pages requires eligible admin access;
+zero returned sites is not proof of tenant-wide absence. Sites have resource
+inspection rather than an invented detail-page route. Existing dashboard and
+ordinary-query default populations are unchanged.
+
+The workspace reuses the Queries **Basic / Advanced** editor. Scope controls
+bind maker/environment predicates outside the reusable body. Basic returns a
+canonical resource list or grouped maker summary. Advanced output remains a
+generic custom result, including when opened from the summary exercise; it
+cannot directly supply a follow-up resource table. Return to Basic for the
+standard resource query. Paired connector-operation evidence still requires
+the existing Queries candidate-scan workflow.
+
+**Copy KQL** renders the same validated clauses used by execution, or reports
+that a clause cannot be represented. **Copy clauses** returns only the array.
+**Copy Options** returns a separate initial-page object with `Top`, `Skip: 0`,
+and `SkipToken: ""`, never a previous continuation token. **API batch size**
+(up to 500) is not a total-results limit or a display-page size.
+Findings shows **25 rows per display page** for resource lists, complete maker
+breakdowns and Advanced results. Previous/Next browses loaded rows without
+another inventory request. Filtering and sorting operate on all loaded rows
+before display paging; selections survive display-page and resource-section
+changes. Load more/Load all fetch additional inventory without resetting the
+display page. A new execution resets display paging.
+API paging sends both Skip and SkipToken; maker counts are
+pivoted only after every aggregate page loads. Failed, cancelled, repeated-token
+or safety-limited reads remain incomplete. Query edits retain the previous
+snapshot for inspection but disable continuation and follow-up until rerun.
+
+Save personal templates as a distinct Maker Research configuration kind.
+Templates retain Basic editability or Advanced clauses, name/description,
+relationship, exercise, agent scope and page-size defaults. They also retain
+All/per-family Findings columns (including custom paths/titles, widths and sort)
+and reusable admin message/signature text. Use **Save Findings setup as template**
+beside Findings to reach the save controls, then **Save as new template** or
+**Update template**. Review reusable wording before saving: typed names and case
+details are not automatically anonymized. Templates do **not**
+save selected maker/environment bindings, identity matches, findings,
+continuation tokens, temporary table filters/search, personalized owner-draft
+overrides or simulated-send status. Bound scope expressions must be removed
+before saving a reusable template. Saves use verified revisions and conflict
+handling; there is no local-storage fallback. Configuration management opens
+these definitions in Maker Research, not as ordinary dashboard query sources.
+Load the template, choose the next maker/environment scope, and rerun to reuse
+the setup. Older query-only templates remain supported and load default
+layouts/message rather than inheriting another template's settings.
+Unsaved research scope, findings and email text live only in page memory;
+leaving the page or reloading discards them.
+
+Resource Findings retains **All resources** and has separate **Agents**, **Apps**,
+**Flows** and **Power Pages** sections over the same loaded inventory.
+Each section has its own tailored columns: agent **Harness**, app **App subtype**,
+flow **State**, and site **Status / Visibility**. Missing metadata is
+**Not reported**, not inferred. Agent harness is schema-backed; flow state uses
+the observed `status` field with legacy `state` / `flowState` fallbacks.
+Section counts are loaded counts until the scan completes. Each type offers
+its own populated KQL, clauses-only array, and separate initial Options.
+These queries retain all executed maker/environment predicates and custom
+filters; executing a copy elsewhere performs a separate, nontransactional read.
+
+**Inspect resource** opens a non-blocking side panel with the record's returned
+properties. Findings stays usable. Open **Columns** to keep that inspected
+record alongside the custom-column editor, search property paths/values, and
+click a path to fill the editor. Without an inspected record, the reference is
+the first displayed row after filtering, sorting and paging. Nested paths and
+array indexes are supported, for example `properties.connectors.0.connectorId`.
+Only loaded properties are available; inspection does not fetch another record.
+Full returned JSON remains available when the bounded path list is truncated.
+
+Chosen visible columns, their order, and custom columns flow into the email
+preview, both copy formats and full follow-up CSV. Customize All resources for
+a shared layout, or customize a type for its own override. Untouched types keep
+their friendly defaults unless All has a layout. Display filtering does not
+choose an email subset: explicitly select resources for that. Review custom
+property values before sharing. Column choices survive section changes; an
+explicit template save also retains them for future investigations. Display
+filters/search remain temporary and are not restored from the template.
+
+For one maker's current Basic resource result, prepare an editable follow-up
+with a greeting, counts by resource type, and the explicit executed environment
+scope. The environment count is the number of distinct environments containing
+the chosen resources, **not environment ownership**. The email has separate
+nonempty resource-type tables with the same friendly type-specific columns and
+**at most 15 rows per type**, each captioned "Showing X of Y". Email is static,
+not interactively paged; use Findings or the CSV for remaining resources.
+Choose all matching resources or an explicitly selected subset. Complete output
+requires every page; using loaded rows instead requires explicit partial-mode
+consent for that run and labels both message and CSV accordingly. Rich copy
+supplies escaped HTML plus plain text when supported; clipboard refusal is
+visible and a separate plain-text action remains available. The CSV includes
+the full chosen set, including type-specific details, rather than only the
+visible 25 or email preview. It quotes fields and guards spreadsheet formulas
+without exporting raw technical columns. Counts always describe the chosen
+complete, partial or selected set, not unqueried resources.
+
+Regular maker investigations also have a separate **Owner follow-up - simulation
+only** section. After all Basic resource pages load, choose **Prepare owner
+follow-up**. Its preview includes only matching resources currently owned by
+that investigated maker; creator matches now owned by someone else are excluded.
+The existing **Investigation follow-up draft** keeps its original creator/owner
+copy/export meaning. Each preview is labeled; owner-specific message edits do
+not change the reusable text saved with the template.
+
+Simulation requires a resolved current user with a reported mail address.
+Known disabled accounts, unresolved IDs and missing/invalid mail require
+attention; no UPN fallback is used. Partial-copy consent does not enable
+simulation. Ready/simulated/attention status and individual/all-ready simulation
+work as in query-first review, but only the investigated owner can be a
+recipient. A rerun, changed scope/query, template load, navigation or reload
+discards simulated progress. Query-first templates expose reusable message and
+signature controls in the save section; personalized queue edits are never
+saved as defaults.
+
+**Nothing is sent or attached automatically.**
+Inventory is not usage telemetry. The disabled Future actions area performs no
+sharing, reassignment, deletion, quarantine or blocking.
+
 ## Managed Apps Estate dashboard
 
 Create **Managed Apps Estate** from the dashboard templates. Its Overview,

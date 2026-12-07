@@ -39,7 +39,8 @@
  *
  * **Never call `AadusersService.getAll()` without a filter from
  * anywhere else.** That would return every user in the tenant. Always
- * route through `resolveUser` / `resolveUsers` / `lookupUser`.
+ * route through `resolveUser` / `resolveUsers` / `lookupUser` or the
+ * bounded exact-address `searchUsersByEmail`.
  *
  * **An `aaduser` miss is not necessarily a deleted user.** An owner /
  * createdBy GUID on an inventory row can be a service principal
@@ -167,10 +168,10 @@ function isGuidish(id: string): boolean {
   return /^[{(]?[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}[)}]?$/i.test(id);
 }
 
-/** Trim, lowercase, strip optional `{}` braces so callers can paste GUIDs
- *  in any common form (`{Abc…}`, `ABC…`, `abc…`) and still hit the cache. */
+/** Canonical dash-form cache key, accepting compact GUIDs and braces. */
 function normalize(id: string): string {
-  return id.trim().toLowerCase().replace(/[{}()]/g, "");
+  const value = id.trim().toLowerCase().replace(/[{}()]/g, "");
+  return value.replace(/^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/, "$1-$2-$3-$4-$5");
 }
 
 function toUserRef(row: Aadusers): UserRef {
@@ -205,6 +206,67 @@ function formatError(err: unknown): string {
     }
   }
   return String(err);
+}
+
+const MAX_EMAIL_MATCHES = 25;
+
+/** Two narrow equality queries, never directory enumeration. Virtual-table
+ * filter support must still be verified in the target deployment; failures
+ * remain explicit so the caller can offer GUID lookup instead. */
+export async function searchUsersByEmail(input: string): Promise<DataResult<UserRef[]>> {
+  const address = input.trim();
+  if (address.length > 320 || !/^[^\s@]+@[^\s@]+$/.test(address) ||
+    [...address].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+    return { ok: false, error: "Enter an exact email address or user principal name." };
+  }
+  const escaped = address.replace(/'/g, "''");
+  const failure = (message: string): DataResult<UserRef[]> => ({
+    ok: false,
+    error: `Exact email/UPN lookup failed: ${message} Try the maker's Entra object GUID instead.`,
+  });
+  try {
+    // Separate predicates avoid relying on the virtual table's OR support.
+    const responses = await Promise.all(["userprincipalname", "mail"].map((field) =>
+      AadusersService.getAll({
+        select: SELECT_FIELDS,
+        filter: `${field} eq '${escaped}'`,
+        top: MAX_EMAIL_MATCHES + 1,
+        maxPageSize: MAX_EMAIL_MATCHES + 1,
+      }),
+    ));
+    const matches = new Map<string, UserRef>();
+    for (const response of responses) {
+      if (!response || response.success !== true) return failure(formatError(response?.error));
+      if (!Array.isArray(response.data)) return failure("The directory returned an invalid user list.");
+      const metadata = response as unknown as Record<string, unknown>;
+      if (response.data.length > MAX_EMAIL_MATCHES || metadata.nextLink || metadata["@odata.nextLink"] ||
+        metadata.skipToken || metadata.continuationToken) {
+        return failure("The directory returned too many matches or an incomplete page; the bounded search cannot establish all candidates.");
+      }
+      for (const value of response.data) {
+        const row = value as unknown as Record<string, unknown> | null;
+        if (!row || typeof row !== "object" || typeof row.aaduserid !== "string" ||
+          !isGuidish(row.aaduserid.trim()) ||
+          ["displayname", "userprincipalname", "mail", "jobtitle", "usertype"].some((key) =>
+            row[key] != null && typeof row[key] !== "string") ||
+          (row.accountenabled != null && typeof row.accountenabled !== "boolean")) {
+          return failure("The directory returned an invalid user record.");
+        }
+        // Even a narrowly filtered response is not proof the provider honored
+        // equality: do not surface prefix/substring matches as candidates.
+        if (![row.userprincipalname, row.mail].some((value) =>
+          typeof value === "string" && value.toLowerCase() === address.toLowerCase())) continue;
+        const ref = toUserRef(row as unknown as Aadusers);
+        matches.set(ref.id, ref);
+      }
+    }
+    if (matches.size > MAX_EMAIL_MATCHES) return failure("The directory returned too many matching identities.");
+    // Commit only a fully validated successful search to the reactive cache.
+    for (const ref of matches.values()) cacheSet(ref.id, ref);
+    return { ok: true, data: [...matches.values()] };
+  } catch (error) {
+    return failure(formatError(error));
+  }
 }
 
 /** Detect a "no such record" outcome from a Dataverse `retrieveRecord`

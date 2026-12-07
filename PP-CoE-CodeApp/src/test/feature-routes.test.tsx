@@ -114,7 +114,7 @@ const FEATURES: Array<{
   {
     name: "queries",
     routes: queriesRoutes,
-    expectedPaths: ["/queries"],
+    expectedPaths: ["/queries", "/maker-research"],
   },
   {
     name: "connectors",

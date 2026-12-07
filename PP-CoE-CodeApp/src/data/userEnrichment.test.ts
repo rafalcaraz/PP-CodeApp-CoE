@@ -19,10 +19,12 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { aadGetMock } = vi.hoisted(() => ({ aadGetMock: vi.fn() }));
+const { aadGetMock, aadGetAllMock } = vi.hoisted(() => ({
+  aadGetMock: vi.fn(), aadGetAllMock: vi.fn(),
+}));
 
 vi.mock("../generated", () => ({
-  AadusersService: { get: aadGetMock },
+  AadusersService: { get: aadGetMock, getAll: aadGetAllMock },
 }));
 
 import {
@@ -31,6 +33,7 @@ import {
   peekUser,
   resolveUser,
   resolveUsers,
+  searchUsersByEmail,
   subscribeUser,
   userCacheStats,
 } from "./userEnrichment";
@@ -75,7 +78,104 @@ function notFoundError() {
 
 beforeEach(() => {
   aadGetMock.mockReset();
+  aadGetAllMock.mockReset();
   clearUserCache();
+});
+
+describe("searchUsersByEmail — bounded exact lookup", () => {
+  it.each(["", "  ", "alice", "alice@contoso.example extra", "a@@contoso.example", "a\u0000@contoso.example", `${"a".repeat(321)}@example.com`])(
+    "rejects invalid addresses without querying: %j", async (input) => {
+      expect((await searchUsersByEmail(input)).ok).toBe(false);
+      expect(aadGetAllMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses only bounded server equality filters with selected fields and escaped literals", async () => {
+    aadGetAllMock.mockResolvedValue({ success: true, data: [] });
+    expect(await searchUsersByEmail("  o'brien@contoso.example  ")).toEqual({ ok: true, data: [] });
+    expect(aadGetAllMock).toHaveBeenCalledTimes(2);
+    for (const [index, field] of ["userprincipalname", "mail"].entries()) {
+      expect(aadGetAllMock.mock.calls[index][0]).toEqual({
+        filter: `${field} eq 'o''brien@contoso.example'`,
+        top: 26, maxPageSize: 26,
+        select: ["aaduserid", "displayname", "userprincipalname", "mail", "accountenabled", "jobtitle", "usertype"],
+      });
+    }
+    expect(aadGetMock).not.toHaveBeenCalled();
+  });
+
+  it("returns ambiguous exact UPN/mail candidates, deduplicates normalized GUIDs and updates subscribers/cache", async () => {
+    const callback = vi.fn();
+    const unsubscribe = subscribeUser(MEMBER_GUID, callback);
+    aadGetAllMock
+      .mockResolvedValueOnce({ success: true, data: [
+        { ...memberRow(), userprincipalname: "ALICE@contoso.example", mail: null },
+        { ...guestRow(), mail: "alice@contoso.example" },
+      ] })
+      .mockResolvedValueOnce({ success: true, data: [
+        { ...memberRow(`{${MEMBER_GUID.replaceAll("-", "")}}`), accountenabled: false },
+      ] });
+    const result = await searchUsersByEmail("Alice@contoso.example");
+    expect(result).toMatchObject({ ok: true, data: [
+      { id: MEMBER_GUID, displayName: "Alice Maker", enabled: false },
+      { id: GUEST_GUID, userType: "Guest" },
+    ] });
+    expect(peekUser(MEMBER_GUID).status).toBe("resolved");
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(await lookupUser(MEMBER_GUID)).toMatchObject({ ok: true, data: { id: MEMBER_GUID } });
+    expect(aadGetMock).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it("does not mistake substring, prefix or padded addresses for exact matches", async () => {
+    aadGetAllMock.mockResolvedValue({ success: true, data: [
+      { ...memberRow(), mail: "other-alice@contoso.example", userprincipalname: "alice@contoso.example.extra" },
+      { ...guestRow(), mail: " alice@contoso.example " },
+    ] });
+    expect(await searchUsersByEmail("alice@contoso.example")).toEqual({ ok: true, data: [] });
+    expect(userCacheStats()).toEqual({ resolved: 0, missing: 0 });
+  });
+
+  it.each(["Request_UnsupportedQuery", "403 Forbidden", "Service unavailable", "Request_ResourceNotFound"])(
+    "preserves connector failures rather than returning a successful miss: %s", async (message) => {
+      aadGetAllMock.mockResolvedValueOnce({ success: true, data: [memberRow()] })
+        .mockResolvedValueOnce({ success: false, error: { message } });
+      expect(await searchUsersByEmail("alice@contoso.example")).toMatchObject({
+        ok: false, error: expect.stringContaining(message),
+      });
+      expect(peekUser(MEMBER_GUID).status).toBe("unknown");
+    },
+  );
+
+  it("preserves thrown failures and offers GUID fallback", async () => {
+    aadGetAllMock.mockRejectedValue(new Error("network unavailable"));
+    expect(await searchUsersByEmail("alice@contoso.example")).toMatchObject({
+      ok: false, error: expect.stringMatching(/network unavailable.*GUID/),
+    });
+  });
+
+  it.each([undefined, null, {}, [null], [{ ...memberRow(), aaduserid: "invalid" }],
+    [{ ...memberRow(), mail: 42 }], [{ ...memberRow(), accountenabled: "true" }]])(
+    "rejects malformed success payloads: %j", async (data) => {
+      aadGetAllMock.mockResolvedValue({ success: true, data });
+      expect(await searchUsersByEmail("alice@contoso.example")).toMatchObject({
+        ok: false, error: expect.stringContaining("invalid"),
+      });
+      expect(userCacheStats()).toEqual({ resolved: 0, missing: 0 });
+    },
+  );
+
+  it.each([
+    { data: Array.from({ length: 26 }, () => memberRow()) },
+    { data: [memberRow()], nextLink: "more" },
+    { data: [memberRow()], continuationToken: "more" },
+  ])("rejects oversized or incomplete responses without caching: %j", async (payload) => {
+    aadGetAllMock.mockResolvedValue({ success: true, ...payload });
+    expect(await searchUsersByEmail("alice@contoso.example")).toMatchObject({
+      ok: false, error: expect.stringContaining("bounded search"),
+    });
+    expect(peekUser(MEMBER_GUID).status).toBe("unknown");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -123,6 +223,7 @@ describe("resolveUser — Member user (outcome 1)", () => {
     aadGetMock.mockResolvedValue({ success: true, data: memberRow() });
     await resolveUser(MEMBER_GUID);
     await resolveUser(`{${MEMBER_GUID.toUpperCase()}}`);
+    await resolveUser(MEMBER_GUID.replaceAll("-", ""));
     expect(aadGetMock).toHaveBeenCalledTimes(1);
   });
 });

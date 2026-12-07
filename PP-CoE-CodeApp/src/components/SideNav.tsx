@@ -239,6 +239,7 @@ const POST_ZONES_SECTIONS: NavSection[] = [
       },
       { key: "tenant-scans", label: "Tenant scans", icon: <ScanRegular />, path: "/tenant-scans" },
       { key: "queries", label: "Queries", icon: <SearchSquareRegular />, path: "/queries" },
+      { key: "maker-research", label: "Maker Research", icon: <PersonAccountsRegular />, path: "/maker-research" },
     ],
   },
   {

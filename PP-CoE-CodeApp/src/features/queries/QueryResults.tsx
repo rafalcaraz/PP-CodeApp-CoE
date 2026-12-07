@@ -14,7 +14,10 @@ import type { Execution } from "./execution";
 const useStyles = makeStyles({
   raw: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "60vh", overflow: "auto", fontFamily: tokens.fontFamilyMonospace },
 });
-export function QueryResults({ execution, columns, onError, exportDisabled = false }: { execution: Execution; columns: string[]; onError: (message: string) => void; exportDisabled?: boolean }) {
+export function QueryResults({ execution, columns, onError, exportDisabled = false, persistView = true, pageSize, pageResetKey }: {
+  execution: Execution; columns: string[]; onError: (message: string) => void; exportDisabled?: boolean; persistView?: boolean;
+  pageSize?: number; pageResetKey?: string;
+}) {
   const styles = useStyles();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<{ row: unknown }>();
@@ -119,7 +122,8 @@ export function QueryResults({ execution, columns, onError, exportDisabled = fal
         exportValue: column.exportValue ? (item: typeof tableRows[number]) => column.exportValue!(item.row) : undefined,
         render: column.render ? (item: typeof tableRows[number]) => column.render!(item.row) : undefined,
       }))} rows={tableRows} getRowId={(item) => String(item.index)}
-      persistence={{ key: viewKey, storage: "session" }} exportDisabled={exportDisabled}
+      persistence={persistView ? { key: viewKey, storage: "session" } : undefined} exportDisabled={exportDisabled}
+      pageSize={pageSize} pageResetKey={pageResetKey}
       getCustomValue={(item, path) => readPropertyPath(item.row, path)}
       scope={execution.complete ? "All results loaded. Sort and column filters apply to loaded rows only." : "Incomplete result. Sort and column filters apply to loaded rows only; use Load more or Load all results to fetch more."} />
     <Dialog open={selected !== undefined} onOpenChange={(_e, d) => { if (!d.open) setSelected(undefined); }}>

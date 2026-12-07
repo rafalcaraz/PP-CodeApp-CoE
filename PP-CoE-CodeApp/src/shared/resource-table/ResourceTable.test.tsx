@@ -22,6 +22,30 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 describe("ResourceTable interactions", () => {
+  it("provides the first sorted displayed row to an optional property reference and reports/restores chosen columns", () => {
+    const changed = vi.fn();
+    const result = render(<FluentProvider theme={webLightTheme}>
+      <ResourceTable columns={columns} rows={rows} getRowId={(row) => row.id} label="Reference records"
+        onViewChange={changed} renderColumnReference={(sample, choosePath) =>
+          <div><span>Sample record: {sample?.name || "none"}</span><button onClick={() => choosePath("count")}>Use count path</button></div>} />
+    </FluentProvider>);
+    fireEvent.click(screen.getByLabelText("Name column options"));
+    fireEvent.click(screen.getByText("Sort ascending"));
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    expect(screen.getByLabelText("Column property reference")).toHaveTextContent("Sample record: Alpha");
+    fireEvent.click(screen.getByText("Use count path"));
+    expect(screen.getByLabelText("Custom property path")).toHaveValue("count");
+    fireEvent.change(screen.getByLabelText("Custom column title"), { target: { value: "Extra count" } });
+    fireEvent.click(screen.getByText("Add column", { selector: "button" }));
+    const view = changed.mock.calls.at(-1)?.[0];
+    expect(view.customColumns[0]).toMatchObject({ path: "count", label: "Extra count" });
+    result.unmount();
+    render(<FluentProvider theme={webLightTheme}><ResourceTable columns={columns} rows={rows} getRowId={(row) => row.id}
+      label="Reference records" initialView={view} /></FluentProvider>);
+    expect(screen.getByLabelText("Extra count column options")).toBeInTheDocument();
+    expect(screen.getAllByRole("row")[1]).toHaveTextContent("Alpha");
+    expect(sessionStorage.length).toBe(0);
+  });
   it("uses the chosen numeric type for a custom column", () => {
     render(table());
     fireEvent.click(screen.getByText("Columns", { selector: "button" }));
