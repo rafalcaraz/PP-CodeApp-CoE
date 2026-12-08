@@ -56,11 +56,12 @@ export async function drainExecution(
   onProgress: (execution: Execution) => void,
   cancelled: () => boolean,
   cap = 200,
+  loadNext = nextPage,
 ): Promise<{ execution: Execution; error?: string; cancelled?: boolean }> {
   let current = initial;
   for (let page = 0; current.token && page < cap; page++) {
     if (cancelled()) return { execution: current, cancelled: true };
-    const next = await nextPage(current);
+    const next = await loadNext(current);
     if (cancelled()) return { execution: current, cancelled: true };
     if (!next.ok) return { execution: current, error: `Export stopped: ${next.error}` };
     current = next.execution;

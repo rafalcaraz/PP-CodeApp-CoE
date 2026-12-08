@@ -12,11 +12,14 @@ tenant.
 > Built with React 19 + TypeScript + Vite + Fluent UI v9, packaged as a managed
 > Power Platform solution (`PPCoECodeApp`).
 
-**Two-app repository:** `PP-CoE-CodeApp/` remains the inventory/governance app,
+**Two Code Apps, with optional companion deployments:** `PP-CoE-CodeApp/` remains the inventory/governance app,
 including Power Platform credit reporting and its existing Graph enrichment.
 `CostControls-CodeApp/` now owns the separate MAC/Graph Cost Controls playground,
 reporting, policies and credit requests, with its own app identity and
-custom-connector registration.
+custom-connector registration. `Maker-Attestation-CMR/` is a separate native
+Copilot Managed Runtime maker/admin app, backed by the independent
+`MakerAttestation` Dataverse solution. See [Deployment structure](deployments/README.md)
+for standalone CMR versus Dataverse-dependent deployment paths.
 
 ![Dashboards](PP-CoE-CodeApp/docs/img/01-dashboards.png)
 
@@ -196,8 +199,11 @@ PP-CodeApp-CoE/
 
 ### Install it from a release (admins)
 
-The Code App ships as a managed Power Platform solution. To stand it up in a
-tenant:
+The Code App ships as a managed Power Platform solution.
+
+For CoE releases with attestation support, import the separate
+**MakerAttestation managed solution first**. The CoE ZIP does not include that
+backend or the maker-facing CMR app.
 
 1. Download the latest managed solution zip from
    [Releases](../../releases).
@@ -216,6 +222,14 @@ the release workflow ships managed solutions, see
 For recurring red HTTP connection rows after import, see the
 [deployed admission diagnosis and recovery](solution/README.md#recurring-imported-app-admission-failure).
 Re-exporting a broken source publication does not repair it.
+
+### Deploy the Maker Attestation app
+
+The maker app is a separate **Copilot Managed Runtime (CMR)** deployment, not
+another Code App. After installing its backend, follow the
+[short deployment quick-start](Maker-Attestation-CMR/README.md#deploy-the-maker-app)
+for prerequisites, copyable CLI commands and maker access. The CoE release
+workflow does not deploy the CMR app.
 
 ### Run it locally (contributors)
 

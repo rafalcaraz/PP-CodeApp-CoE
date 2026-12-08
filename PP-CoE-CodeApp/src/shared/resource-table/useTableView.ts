@@ -7,9 +7,11 @@ export interface ViewPersistence {
   key: string;
   storage?: "local" | "session";
 }
-export function useTableView<T>(columns: ViewColumn<T>[], persistence?: ViewPersistence, getCustomValue: (row: T, path: string) => unknown = readRowProperty) {
+export function useTableView<T>(columns: ViewColumn<T>[], persistence?: ViewPersistence, getCustomValue: (row: T, path: string) => unknown = readRowProperty,
+  options?: { initialView?: TableView; onViewChange?: (view: TableView) => void }) {
   const [restored] = useState(() => {
     try {
+      if (!persistence && options?.initialView) return { view: options.initialView, error: "" };
       const raw = persistence?.storage === "session" && sessionStorage.getItem(persistence.key);
       if (!raw) return { view: defaultView(columns), error: "" };
       const parsed: unknown = JSON.parse(raw);
@@ -59,6 +61,7 @@ export function useTableView<T>(columns: ViewColumn<T>[], persistence?: ViewPers
   const change = (next: TableView, reset = false, persist = true) => {
     edited.current = true;
     setStored(next);
+    options?.onViewChange?.(next);
     if (!persist) return;
     if (blocked && !session) { setError("View is active but not saved. Reload after resolving the configuration load error."); return; }
     if (blocked && !reset) return;

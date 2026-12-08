@@ -1,0 +1,22 @@
+{
+  "name": "@ppcoe/attestation-contract",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./crud": "./src/crud.ts"
+  },
+  "scripts": {
+    "test": "node --test src/index.test.ts src/client.test.ts src/crud.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "~5.9.3"
+  }
+}

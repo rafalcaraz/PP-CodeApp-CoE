@@ -7,6 +7,9 @@ import { Route } from "react-router-dom";
 const QueriesView = lazy(() =>
   import("./QueriesView").then((m) => ({ default: m.QueriesView })),
 );
+const MakerResearchView = lazy(() =>
+  import("./maker-research/MakerResearchView").then((m) => ({ default: m.MakerResearchView })),
+);
 
 /**
  * Returns the `<Route>` elements for the queries feature.
@@ -18,5 +21,6 @@ const QueriesView = lazy(() =>
 export function queriesRoutes() {
   return [
     <Route key="queries-QueriesView--queries" path="/queries" element={<QueriesView />} />,
+    <Route key="queries-maker-research" path="/maker-research" element={<MakerResearchView />} />,
   ];
 }

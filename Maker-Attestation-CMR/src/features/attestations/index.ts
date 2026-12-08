@@ -1,0 +1,1 @@
+export { AttestationsView } from "./AttestationsView";

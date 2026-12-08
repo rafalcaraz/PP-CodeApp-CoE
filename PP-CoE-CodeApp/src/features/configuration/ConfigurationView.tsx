@@ -57,11 +57,11 @@ export function ConfigurationView() {
   const filtered = rows.filter((r) => (!kind || r.record.kind === kind) && `${r.record.name} ${r.record.key}`.toLowerCase().includes(search.toLowerCase()));
   return <div className={styles.root}>
     <Text as="h1" size={600} weight="semibold">Configuration</Text>
-    <Text className={styles.muted}>Manage saved queries, dashboards and personal table views in Dataverse. Dataverse roles and record ownership control access; tenant labels are not a security boundary.</Text>
+    <Text className={styles.muted}>Manage saved queries, Maker Research templates, dashboards and personal table views in Dataverse. Dataverse roles and record ownership control access; tenant labels are not a security boundary.</Text>
     <div className={styles.toolbar}>
       <Field label="Search configurations"><Input value={search} onChange={(_, data) => setSearch(data.value)} /></Field>
       <Field label="Configuration type"><Select value={kind} onChange={(_, data) => setKind(data.value)}>
-        <option value="">All types</option><option value="query">Queries</option><option value="dashboard">Dashboards</option><option value="table-view">Table views</option><option value="favorite">Favorites</option>
+        <option value="">All types</option><option value="query">Queries</option><option value="maker-research-query">Maker Research templates</option><option value="dashboard">Dashboards</option><option value="table-view">Table views</option><option value="favorite">Favorites</option>
       </Select></Field>
       <Button disabled={loading || busy} onClick={() => void refresh()}>Refresh</Button>
       <Button disabled={loading || busy || !scope} onClick={() => {

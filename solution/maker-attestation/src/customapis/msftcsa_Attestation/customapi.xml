@@ -1,0 +1,18 @@
+<customapi uniquename="msftcsa_Attestation">
+  <allowedcustomprocessingsteptype>0</allowedcustomprocessingsteptype>
+  <bindingtype>0</bindingtype>
+  <description default="Authorized transactional attestation command router.">
+    <label description="Authorized transactional attestation command router." languagecode="1033" />
+  </description>
+  <displayname default="Maker Attestation">
+    <label description="Maker Attestation" languagecode="1033" />
+  </displayname>
+  <iscustomizable>1</iscustomizable>
+  <isfunction>0</isfunction>
+  <isprivate>0</isprivate>
+  <name>Maker Attestation</name>
+  <plugintypeid>
+    <plugintypeexportkey>2d8843f7-99f2-f111-84eb-00224809ce8b</plugintypeexportkey>
+  </plugintypeid>
+  <workflowsdkstepenabled>0</workflowsdkstepenabled>
+</customapi>

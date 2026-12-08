@@ -1,5 +1,5 @@
 import { configurationStore, type ConfigurationKind } from "../../shared/saved-configurations";
-import { isSavedQuery } from "../../data/savedQueries";
+import { isMakerResearchDefinition, isSavedQuery } from "../../data/savedQueries";
 import { isDashboard } from "../../data/dashboards";
 import { isTableView } from "../../shared/resource-table/model";
 
@@ -12,6 +12,7 @@ export interface BrowserConfiguration {
   error?: string;
 }
 export function validConfiguration(kind: string, value: unknown): boolean {
+  if (kind === "maker-research-query") return isMakerResearchDefinition(value);
   return kind === "query" ? isSavedQuery(value) && (value.source !== "builder" || !!value.spec) :
     kind === "dashboard" ? isDashboard(value) : kind === "table-view" ? isTableView(value) :
       kind === "favorite" ? typeof value === "boolean" : false;
@@ -62,6 +63,7 @@ export async function importBrowserConfiguration(candidate: BrowserConfiguration
   }
 }
 export function configurationHref(kind: string, key: string): string | undefined {
+  if (kind === "maker-research-query") return `/maker-research?load=${encodeURIComponent(key)}`;
   if (kind === "query" || kind === "favorite") return `/queries?load=${encodeURIComponent(key)}`;
   if (kind === "dashboard") return `/dashboards/${encodeURIComponent(key)}`;
   if (kind === "table-view") {

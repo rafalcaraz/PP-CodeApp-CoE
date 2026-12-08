@@ -34,6 +34,7 @@ export const ResourceType = {
   AgentFlow: "microsoft.powerautomate/agentflows",
   WorkflowAgentFlow: "microsoft.powerautomate/m365agentflows",
   CopilotStudioAgent: "microsoft.copilotstudio/agents",
+  PowerPagesSite: "microsoft.powerpages/sites",
   Connector: "microsoft.powerplatformconnector/connectors",
   Environment: "microsoft.powerplatform/environments",
   EnvironmentGroup: "microsoft.powerplatform/environmentgroups",
@@ -54,6 +55,7 @@ export const ALL_RESOURCE_TYPES: ResourceTypeValue[] = [
   ResourceType.AgentFlow,
   ResourceType.WorkflowAgentFlow,
   ResourceType.CopilotStudioAgent,
+  ResourceType.PowerPagesSite,
   ResourceType.Connector,
 ];
 
@@ -1792,6 +1794,8 @@ export function friendlyResourceType(type: string): string {
       return "Workflow agent flows";
     case ResourceType.CopilotStudioAgent:
       return "Copilot Studio agents";
+    case ResourceType.PowerPagesSite:
+      return "Power Pages sites (Preview)";
     case ResourceType.Connector:
       return "Connector catalog";
     case ResourceType.Environment:
@@ -1841,6 +1845,8 @@ export function shortResourceType(type: string, subType?: string): string {
       return "Workflow agent flow";
     case ResourceType.CopilotStudioAgent:
       return "Copilot Studio agent";
+    case ResourceType.PowerPagesSite:
+      return "Power Pages site";
     case ResourceType.Connector:
       return "Connector";
     default:
@@ -3074,6 +3080,8 @@ export function resourceTypeShort(t: ResourceTypeValue): string {
       return "Workflow agent flow";
     case ResourceType.CopilotStudioAgent:
       return "Copilot Studio agent";
+    case ResourceType.PowerPagesSite:
+      return "Power Pages site (Preview)";
     case ResourceType.Connector:
       return "Connector catalog";
     default:

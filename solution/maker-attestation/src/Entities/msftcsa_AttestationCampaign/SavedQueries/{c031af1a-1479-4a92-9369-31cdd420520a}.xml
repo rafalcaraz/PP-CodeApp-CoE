@@ -1,0 +1,55 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<savedqueries xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <savedquery>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>0</CanBeDeleted>
+    <isquickfindquery>0</isquickfindquery>
+    <isprivate>0</isprivate>
+    <isdefault>1</isdefault>
+    <savedqueryid>{c031af1a-1479-4a92-9369-31cdd420520a}</savedqueryid>
+    <layoutxml>
+      <grid name="resultset" jump="msftcsa_name" select="1" icon="1" preview="1">
+        <row name="result" id="msftcsa_attestationcampaignid">
+          <cell name="msftcsa_name" width="300" />
+          <cell name="createdon" width="125" />
+          <cell name="msftcsa_instructions" width="150" />
+          <cell name="msftcsa_requestkey" width="150" />
+          <cell name="msftcsa_tenantkey" width="150" />
+          <cell name="msftcsa_sourcescope" width="150" />
+          <cell name="msftcsa_capturedon" width="150" />
+          <cell name="msftcsa_selectedsubset" width="150" />
+          <cell name="msftcsa_phase" width="150" />
+          <cell name="msftcsa_expecteditems" width="150" />
+          <cell name="msftcsa_schemaversion" width="150" />
+        </row>
+      </grid>
+    </layoutxml>
+    <querytype>0</querytype>
+    <fetchxml>
+      <fetch version="1.0" mapping="logical">
+        <entity name="msftcsa_attestationcampaign">
+          <attribute name="msftcsa_attestationcampaignid" />
+          <attribute name="msftcsa_name" />
+          <attribute name="createdon" />
+          <order attribute="msftcsa_name" descending="false" />
+          <filter type="and">
+            <condition attribute="statecode" operator="eq" value="0" />
+          </filter>
+          <attribute name="msftcsa_instructions" />
+          <attribute name="msftcsa_requestkey" />
+          <attribute name="msftcsa_tenantkey" />
+          <attribute name="msftcsa_sourcescope" />
+          <attribute name="msftcsa_capturedon" />
+          <attribute name="msftcsa_selectedsubset" />
+          <attribute name="msftcsa_phase" />
+          <attribute name="msftcsa_expecteditems" />
+          <attribute name="msftcsa_schemaversion" />
+        </entity>
+      </fetch>
+    </fetchxml>
+    <IntroducedVersion>1.0</IntroducedVersion>
+    <LocalizedNames>
+      <LocalizedName description="Active Attestation Campaigns" languagecode="1033" />
+    </LocalizedNames>
+  </savedquery>
+</savedqueries>

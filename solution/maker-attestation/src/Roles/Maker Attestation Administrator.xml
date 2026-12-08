@@ -1,0 +1,23 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Role id="{e187b67b-9af2-f111-84eb-00224809ce8b}" name="Maker Attestation Administrator" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <IsCustomizable>1</IsCustomizable>
+  <IsAutoAssigned>0</IsAutoAssigned>
+  <RolePrivileges>
+    <RolePrivilege name="prvAppendmsftcsa_AttestationCampaign" level="Global" />
+    <RolePrivilege name="prvAppendmsftcsa_AttestationItem" level="Global" />
+    <RolePrivilege name="prvAppendTomsftcsa_AttestationCampaign" level="Global" />
+    <RolePrivilege name="prvAppendTomsftcsa_AttestationItem" level="Global" />
+    <RolePrivilege name="prvAssignmsftcsa_AttestationCampaign" level="Global" />
+    <RolePrivilege name="prvAssignmsftcsa_AttestationItem" level="Global" />
+    <RolePrivilege name="prvCreatemsftcsa_AttestationCampaign" level="Global" />
+    <RolePrivilege name="prvCreatemsftcsa_AttestationItem" level="Global" />
+    <RolePrivilege name="prvDeletemsftcsa_AttestationCampaign" level="Global" />
+    <RolePrivilege name="prvDeletemsftcsa_AttestationItem" level="Global" />
+    <RolePrivilege name="prvReadmsftcsa_AttestationCampaign" level="Global" />
+    <RolePrivilege name="prvReadmsftcsa_AttestationItem" level="Global" />
+    <RolePrivilege name="prvSharemsftcsa_AttestationCampaign" level="Global" />
+    <RolePrivilege name="prvSharemsftcsa_AttestationItem" level="Global" />
+    <RolePrivilege name="prvWritemsftcsa_AttestationCampaign" level="Global" />
+    <RolePrivilege name="prvWritemsftcsa_AttestationItem" level="Global" />
+  </RolePrivileges>
+</Role>

@@ -6,6 +6,43 @@ table preferences are saved in the Dataverse **Saved Configuration** table
 clauses stay together. Dashboard tiles retain their own query snapshots:
 deleting a saved query does not delete or rewrite a tile.
 
+## Maker Research templates
+
+The [Maker Research design guide](maker-research-design.md#template-persistence)
+explains why investigation scope and results are separate from reusable
+definitions, and what future extensions must preserve.
+
+Maker Research uses the same table and verified revision protocol with a
+distinct `maker-research-query` kind and version-1 definitions. Templates save
+the name, description, unbound Basic specification or Advanced clauses,
+relationship and agents-only defaults, resource/summary exercise, and page
+size. Optional settings retain per-family Findings layouts and reusable
+message/signature text. Layouts include visible column order, custom property
+paths/titles/types, widths and sort for All, Apps, Flows, Agents and Power Pages.
+Temporary table filters/search are excluded. Basic templates retain their editable specification; Advanced templates
+do not synthesize one. A built-in summary may have an empty base clause array:
+the workspace compiles its summary when the investigation is bound.
+
+Only template fields are persisted. Maker identity, selected environment,
+recipient details, recipient-specific draft overrides, selected resources,
+query results, paging tokens and simulated-send status
+are not template data. Remove `createdBy`, `ownerId` and `environmentId`
+predicates (including expression-valued predicates and nested subqueries)
+before saving; the workspace binds those constraints separately. Validation
+rejects embedded scope rather than silently stripping or broadening it.
+
+Review reusable message/signature text before saving: typed maker names or case
+details are not automatically anonymized. Loading restores the reusable setup,
+not the previous investigation. Existing query-only version-1 templates remain
+supported; loading one restores default layouts/text rather than inheriting
+the previously loaded template's settings.
+
+Research templates are not ordinary saved queries or dashboard query sources.
+Configuration can filter, validate, open and soft-delete them. Open navigates
+to `/maker-research?load=<definition-id>`. Updates and deletions require the
+loaded revision; refreshing the library cannot authorize overwriting a newer
+template. Failed writes preserve the caller's draft with no browser fallback.
+
 ## Access and setup
 
 Include the table and its columns in the app's solution, bind its generated

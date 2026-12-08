@@ -173,7 +173,7 @@ When you actually need to know which kind of identity a GUID points to:
 
 ## Resource types covered
 
-These are the **11 resource types** the inventory exposes today, per the
+These are the **12 resource types** the inventory exposes today, per the
 [official schema docs](https://learn.microsoft.com/power-platform/admin/inventory-schema).
 All of them are read by this app — there are no unmodeled types as of now.
 
@@ -189,6 +189,7 @@ All of them are read by this app — there are no unmodeled types as of now.
 | `microsoft.powerautomate/agentflows` | Agent flows | shape matches cloud flows | `/flows` |
 | `microsoft.powerautomate/m365agentflows` | Workflow agent flows | shape matches cloud flows | `/flows` |
 | `microsoft.copilotstudio/agents` | Copilot Studio agents | ✅ real | `/agents` |
+| `microsoft.powerpages/sites` | Power Pages sites (Preview) | structural (no live capture yet) | Explicit Queries / Maker Research scope; no standalone view |
 | `microsoft.powerplatformconnector/connectors` | Connector catalog (Preview) | structural (no live capture yet) | `/connectors` |
 
 > Items marked **structural** are reconstructed from the official schema docs
@@ -199,6 +200,8 @@ All of them are read by this app — there are no unmodeled types as of now.
 > resources. The app includes Connector only when it is explicitly selected;
 > empty visual-query scopes resolve to the stable ten-type reporting universe
 > so catalog growth cannot inflate existing resource totals.
+> Power Pages sites are likewise opt-in: they do not change the default
+> ten-type query/reporting universe or connector-usage scans.
 
 ## KQL / clause-builder gotchas
 
@@ -684,6 +687,52 @@ Also applies (similar shape) to `microsoft.powerautomate/agentflows` and
 - `properties.workflowEntityId` — Dataverse-side ID for cross-referencing.
 - `properties.powerPlatformConnectors` uses bare connector IDs like
   `commondataserviceforapps` (no `shared_` prefix).
+
+## Power Pages sites (Preview)
+
+Schema-backed structural example, **not a live tenant capture**, from the
+[official Power Pages inventory schema](https://learn.microsoft.com/power-platform/admin/inventory-schema#power-pages-sites-preview).
+The shared fields include display name, created date and creator. Site-specific
+fields are:
+
+| Field under `properties` | Type |
+| --- | --- |
+| `environmentId`, `ownerId` | string (environment / Entra object ID) |
+| `lastModifiedAt` | UTC datetime |
+| `status`, `provisioningState` | string |
+| `anonymousAccessAllowed`, `maintenanceMode` | boolean |
+| `siteVisibility`, `siteType` | string |
+| `customSiteUrl`, `siteUrl` | string (URL; custom URL may be empty) |
+
+```json
+{
+  "name": "00000000-0000-0000-0000-000000000101",
+  "type": "microsoft.powerpages/sites",
+  "location": "unitedstates",
+  "properties": {
+    "displayName": "Example support site",
+    "environmentId": "00000000-0000-0000-0000-000000000001",
+    "ownerId": "00000000-0000-0000-0000-000000000002",
+    "createdBy": "00000000-0000-0000-0000-000000000002",
+    "createdAt": "2026-09-01T08:00:00Z",
+    "lastModifiedAt": "2026-09-21T10:08:21Z",
+    "status": "Online",
+    "anonymousAccessAllowed": false,
+    "provisioningState": "Succeeded",
+    "maintenanceMode": false,
+    "siteVisibility": "private",
+    "customSiteUrl": "",
+    "siteType": "Production",
+    "siteUrl": "https://example.powerappsportals.com/"
+  }
+}
+```
+
+Site identity includes environment, type and resource ID. No standalone site
+detail route is modeled. Preview availability and caller access can limit
+coverage: a failed/unsupported query is an error, not zero sites, and an empty
+result alone does not establish tenant-wide absence. Missing properties mean
+unavailable, not false or inactive.
 
 ## Connector catalog (Preview)
 

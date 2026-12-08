@@ -77,6 +77,7 @@ and the diff is obvious in code review.
 
 | If you're touching… | Read first |
 |---|---|
+| **Maker Research scope, queries, Findings, follow-up or templates** | `PP-CoE-CodeApp/docs/maker-research-design.md` (architecture, contracts, safety invariants, extension recipes and review guidance) + `PP-CoE-CodeApp/docs/queries.md#maker-research` |
 | **Adding or modifying any tests** | `PP-CoE-CodeApp/tests/TESTING.md` (decision tree + patterns) and `PP-CoE-CodeApp/tests/coverage-gaps.md` (what's untested) |
 | Anything that calls `QueryResources` / writes a clause-builder query | `PP-CoE-CodeApp/docs/inventory-schema-samples.md` |
 | Owner / creator / maker user resolution | `PP-CoE-CodeApp/docs/inventory-schema-samples.md#owner--creator-guid-resolution` |

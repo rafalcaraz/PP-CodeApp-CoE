@@ -8,6 +8,7 @@ import {
   runTimeSeriesAggregate,
   runCumulativeSeries,
   CONNECTOR_USAGE_RESOURCE_TYPES,
+  ALL_RESOURCE_TYPES,
   CONNECTOR_FIELD,
   DEFAULT_QUERY_RESOURCE_TYPES,
   OPERATION_FIELD,
@@ -256,6 +257,18 @@ describe("buildClausesFromSpec — resource-type clause", () => {
 });
 
 describe("inventory resource universes", () => {
+  it("keeps Power Pages opt-in without broadening default or connector usage queries", () => {
+    expect(ALL_RESOURCE_TYPES).toContain(ResourceType.PowerPagesSite);
+    expect(DEFAULT_QUERY_RESOURCE_TYPES).toEqual([
+      ResourceType.EnvironmentGroup, ResourceType.Environment,
+      ResourceType.CanvasApp, ResourceType.ModelDrivenApp, ResourceType.CodeApp, ResourceType.AppBuilderApp,
+      ResourceType.CloudFlow, ResourceType.AgentFlow, ResourceType.WorkflowAgentFlow, ResourceType.CopilotStudioAgent,
+    ]);
+    expect(CONNECTOR_USAGE_RESOURCE_TYPES).not.toContain(ResourceType.PowerPagesSite);
+    expect(buildClausesFromSpec(spec({ resourceTypes: [ResourceType.PowerPagesSite] }))[0])
+      .toEqual({ $type: "where", FieldName: "type", Operator: "==", Values: ["'microsoft.powerpages/sites'"] });
+  });
+
   it("keeps connector usage analysis on the documented usage-bearing types", () => {
     expect(CONNECTOR_USAGE_RESOURCE_TYPES).toEqual([
       ResourceType.CanvasApp,
