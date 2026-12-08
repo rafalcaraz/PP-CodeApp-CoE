@@ -8,7 +8,7 @@
     <Descriptions>
       <Description description="Independent maker attestation campaigns and per-resource response cycles." languagecode="1033" />
     </Descriptions>
-    <Version>1.0.0.0</Version>
+    <Version>1.1.0.0</Version>
     <Managed>0</Managed>
     <Publisher>
       <UniqueName>MicrosoftCSA</UniqueName>
