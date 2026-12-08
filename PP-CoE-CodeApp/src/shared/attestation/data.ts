@@ -5,20 +5,15 @@ import { dataSourcesInfo } from "../../../.power/schemas/appschemas/dataSourcesI
 
 const source = "msftcsa_savedconfigurations";
 const operation = "msftcsa_Attestation";
-const client = getClient({
-  ...dataSourcesInfo,
-  [source]: {
-    ...dataSourcesInfo[source],
-    apis: {
-      ...dataSourcesInfo[source].apis,
-      [operation]: {
-        path: `/${operation}`, method: "POST",
-        parameters: [{ name: "Request", in: "body", required: true, type: "string" }],
-        responseInfo: { "200": { type: "object" } },
-      },
-    },
-  },
-});
+const metadata: Parameters<typeof getClient>[0] = dataSourcesInfo;
+// The SDK retains the first client's source metadata. Extend the shared source
+// in place so this API is also visible after another service initialized it.
+metadata[source].apis[operation] = {
+  path: `/${operation}`, method: "POST",
+  parameters: [{ name: "Request", in: "body", required: true, type: "string" }],
+  responseInfo: { "200": { type: "object" } },
+};
+const client = getClient(metadata);
 
 export async function attestationTenantId(): Promise<string> {
   const { user } = await getContext();

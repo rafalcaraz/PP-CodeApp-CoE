@@ -186,6 +186,10 @@ feature does not add a mandatory connector or silently use another organization.
 The separate [CMR maker app](../../Maker-Attestation-CMR/README.md) provides both
 personal reviews and a server-authorized administrator experience.
 
+The Code App transport registers the unbound API on the existing shared SDK
+source metadata, not a private copy: the SDK retains its first initialized
+metadata provider, including when another inventory service runs first.
+
 ## Managed Apps Estate dashboard
 
 Create **Managed Apps Estate** from the dashboard templates. Its Overview,

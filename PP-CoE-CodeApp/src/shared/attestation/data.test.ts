@@ -1,9 +1,29 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import type { getClient as getSdkClient } from "@microsoft/power-apps/data";
+type DataSourcesInfo = Parameters<typeof getSdkClient>[0];
 const { execute, getClient, getContext } = vi.hoisted(() => {
   const execute = vi.fn();
   return { execute, getClient: vi.fn().mockReturnValue({ executeAsync: execute }), getContext: vi.fn() };
 });
-vi.mock("@microsoft/power-apps/data", () => ({ getClient }));
+vi.mock("@microsoft/power-apps/data", async () => {
+  const { dataSourcesInfo } = await import("../../../.power/schemas/appschemas/dataSourcesInfo");
+  let runtimeMetadata: DataSourcesInfo | undefined;
+  getClient.mockImplementation((metadata: DataSourcesInfo) => {
+    runtimeMetadata ??= metadata;
+    return {
+      executeAsync: (request: { dataverseRequest: { parameters: { tableName: string; operationName: string } } }) => {
+        const { tableName, operationName } = request.dataverseRequest.parameters;
+        if (!runtimeMetadata?.[tableName]?.apis[operationName]) {
+          throw new Error(`Operation '${operationName}' not found in data source '${tableName}'.`);
+        }
+        return execute(request);
+      },
+    };
+  });
+  // Other generated services can initialize the SDK before attestation is used.
+  getClient(dataSourcesInfo);
+  return { getClient };
+});
 vi.mock("@microsoft/power-apps/app", () => ({ getContext }));
 import { attestation, attestationTenantId } from "./data";
 const identity = {
@@ -11,7 +31,7 @@ const identity = {
   objectId: "22222222-2222-2222-2222-222222222222", displayName: "Example maker", canAdminister: false,
 };
 beforeEach(() => { execute.mockReset(); getContext.mockReset(); });
-it("uses native delegated customapi on the existing Dataverse source without a new connector", async () => {
+it("uses the existing delegated source when another service initialized SDK metadata first", async () => {
   execute.mockResolvedValue({ success: true, data: { Response: JSON.stringify(identity) } });
   expect(await attestation.identity()).toEqual(identity);
   expect(execute).toHaveBeenCalledWith({
