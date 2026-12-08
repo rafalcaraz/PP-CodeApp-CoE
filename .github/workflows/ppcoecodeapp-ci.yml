@@ -6,6 +6,8 @@ on:
     paths:
       - 'PP-CoE-CodeApp/**'
       - 'CostControls-CodeApp/**'
+      - 'Maker-Attestation-CMR/**'
+      - 'deployments/**'
       - 'packages/**'
       - 'scripts/**'
       - 'connectors/**'
@@ -61,6 +63,27 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run test:run -- --maxWorkers=2 --testTimeout=20000 --hookTimeout=20000
       - run: npm run build
+
+  attestation:
+    name: Attestation contract and native CMR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            packages/attestation-contract/package-lock.json
+            Maker-Attestation-CMR/package-lock.json
+      - run: npm --prefix packages/attestation-contract ci
+      - run: npm --prefix packages/attestation-contract test
+      - run: npm --prefix packages/attestation-contract run typecheck
+      - run: npm --prefix Maker-Attestation-CMR ci
+      - run: npm --prefix Maker-Attestation-CMR run lint
+      - run: npm --prefix Maker-Attestation-CMR run test:run -- --maxWorkers=1
+      - run: npm --prefix Maker-Attestation-CMR run build
 
   contracts:
     name: App isolation and solution contracts

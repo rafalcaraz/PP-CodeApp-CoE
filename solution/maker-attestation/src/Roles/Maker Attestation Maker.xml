@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Role id="{ae1fe783-9af2-f111-84eb-70a8a5af1d6e}" name="Maker Attestation Maker" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <IsCustomizable>1</IsCustomizable>
+  <IsAutoAssigned>0</IsAutoAssigned>
+  <RolePrivileges>
+    <RolePrivilege name="prvReadmsftcsa_AttestationItem" level="Basic" />
+  </RolePrivileges>
+</Role>

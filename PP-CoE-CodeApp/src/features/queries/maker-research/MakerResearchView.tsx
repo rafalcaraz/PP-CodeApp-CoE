@@ -24,6 +24,7 @@ import type { ResearchViews } from "./resourceColumns";
 import { MakerReview } from "./MakerReview";
 import { DEFAULT_MESSAGE } from "./followup";
 import { MakerOwnerFollowup } from "./MakerOwnerFollowup";
+import { AttestationLauncher } from "./AttestationLauncher";
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL, minWidth: 0 },
@@ -34,7 +35,7 @@ const useStyles = makeStyles({
   code: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", overflow: "auto", maxHeight: "360px", fontFamily: tokens.fontFamilyMonospace },
 });
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-interface ResearchRun { id: number; execution: Execution; scope: ResearchScope; canonical: boolean; summary: boolean }
+interface ResearchRun { id: number; execution: Execution; scope: ResearchScope; canonical: boolean; summary: boolean; authoredDefinitionJson: string }
 const initialScope: ResearchScope = { makerId: "", environmentIds: [], allEnvironments: false, relationship: "createdBy", agentsOnly: false, exercise: "resources" };
 
 async function nextResearchPage(execution: Execution, canonical: boolean) {
@@ -181,7 +182,8 @@ export function MakerResearchView() {
       const result = await nextResearchPage(snapshot, canonical);
       if (id !== generation.current) return;
       if (!result.ok) throw new Error(result.error);
-      setRun({ id, execution: result.execution, scope: structuredClone(scope), canonical, summary: scope.exercise === "summary" && mode === "basic" });
+      setRun({ id, execution: result.execution, scope: structuredClone(scope), canonical, summary: scope.exercise === "summary" && mode === "basic",
+        authoredDefinitionJson: JSON.stringify({ schemaVersion: 1, source: mode === "basic" ? "builder" : "raw", spec, scope, ...(mode === "advanced" ? { clauses: raw.clauses } : {}) }) });
       if (result.execution.warning) setError(result.execution.warning);
     } catch (cause) { if (id === generation.current) setError(`Query failed: ${message(cause)} Previous results, if any, are retained.`); }
     finally { if (id === generation.current) { busyRef.current = false; setBusy(false); } }
@@ -356,6 +358,13 @@ export function MakerResearchView() {
       <Text>{run.execution.rows.length} rows loaded; {run.execution.complete ? "complete query result" : "incomplete inventory"}. Executed {new Date(run.execution.startedAt).toLocaleString()}.</Text>
       <Text>Showing 25 rows per display page. Previous/Next browses loaded rows; Load more/Load all fetches inventory.</Text>
       <Text>Executed scope: {describeScope(run.scope)}</Text>
+      {run.canonical && <AttestationLauncher key={runId}
+        disabled={stale || busy || !run.execution.complete || !!findings.error || !!kql.error}
+        snapshot={{ resources: selected.size ? findings.resources.filter((resource) => selected.has(resource.key)) : findings.resources,
+          selected: selected.size > 0, scope: run.scope, capturedAt: run.execution.startedAt,
+          authoredDefinitionJson: run.authoredDefinitionJson, boundClausesJson: JSON.stringify(run.execution.clauses),
+          batchSize: run.execution.pageSize, kql: kql.text }} />}
+      {run.canonical && <Text>Attestations require a complete, current result and a copyable executed query. They use current owners of the chosen resources, even when the investigation queried creators.</Text>}
       {stale && <Text role="status">Investigation changed - run again. Continuation and follow-up are disabled for the previous result.</Text>}
       <div className={styles.row}><Button disabled={stale || busy || !run.execution.token} onClick={() => void continueRun(false)}>Load more</Button>
         <Button disabled={stale || busy || !run.execution.token} onClick={() => void continueRun(true)}>Load all results</Button></div>

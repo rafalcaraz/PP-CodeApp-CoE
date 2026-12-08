@@ -1,0 +1,1 @@
+export { attestationsRoutes } from "./routes";

@@ -12,11 +12,14 @@ tenant.
 > Built with React 19 + TypeScript + Vite + Fluent UI v9, packaged as a managed
 > Power Platform solution (`PPCoECodeApp`).
 
-**Two-app repository:** `PP-CoE-CodeApp/` remains the inventory/governance app,
+**Two Code Apps, with optional companion deployments:** `PP-CoE-CodeApp/` remains the inventory/governance app,
 including Power Platform credit reporting and its existing Graph enrichment.
 `CostControls-CodeApp/` now owns the separate MAC/Graph Cost Controls playground,
 reporting, policies and credit requests, with its own app identity and
-custom-connector registration.
+custom-connector registration. `Maker-Attestation-CMR/` is a separate native
+Copilot Managed Runtime maker/admin app, backed by the independent
+`MakerAttestation` Dataverse solution. See [Deployment structure](deployments/README.md)
+for standalone CMR versus Dataverse-dependent deployment paths.
 
 ![Dashboards](PP-CoE-CodeApp/docs/img/01-dashboards.png)
 

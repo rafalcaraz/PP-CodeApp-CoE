@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<EntityRelationships xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <EntityRelationship Name="business_unit_msftcsa_attestationcampaign" />
+  <EntityRelationship Name="business_unit_msftcsa_attestationitem" />
+  <EntityRelationship Name="lk_msftcsa_attestationcampaign_createdby" />
+  <EntityRelationship Name="lk_msftcsa_attestationcampaign_modifiedby" />
+  <EntityRelationship Name="lk_msftcsa_attestationitem_createdby" />
+  <EntityRelationship Name="lk_msftcsa_attestationitem_modifiedby" />
+  <EntityRelationship Name="msftcsa_attestationcampaign_msftcsa_attestationitem_msftcsa_Campaign" />
+  <EntityRelationship Name="msftcsa_AttestationItem_SubmittedBy" />
+  <EntityRelationship Name="owner_msftcsa_attestationcampaign" />
+  <EntityRelationship Name="owner_msftcsa_attestationitem" />
+  <EntityRelationship Name="team_msftcsa_attestationcampaign" />
+  <EntityRelationship Name="team_msftcsa_attestationitem" />
+  <EntityRelationship Name="user_msftcsa_attestationcampaign" />
+  <EntityRelationship Name="user_msftcsa_attestationitem" />
+</EntityRelationships>

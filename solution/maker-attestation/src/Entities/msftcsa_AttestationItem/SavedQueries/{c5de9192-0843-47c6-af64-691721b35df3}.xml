@@ -1,0 +1,63 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<savedqueries xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <savedquery>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>0</CanBeDeleted>
+    <isquickfindquery>0</isquickfindquery>
+    <isprivate>0</isprivate>
+    <isdefault>1</isdefault>
+    <savedqueryid>{c5de9192-0843-47c6-af64-691721b35df3}</savedqueryid>
+    <layoutxml>
+      <grid name="resultset" jump="msftcsa_name" select="1" icon="1" preview="1">
+        <row name="result" id="msftcsa_attestationitemid">
+          <cell name="msftcsa_name" width="300" />
+          <cell name="createdon" width="125" />
+          <cell name="msftcsa_assignmentkey" width="150" />
+          <cell name="msftcsa_cycle" width="150" />
+          <cell name="msftcsa_iscurrent" width="150" />
+          <cell name="msftcsa_environmentkey" width="150" />
+          <cell name="msftcsa_environmentname" width="150" />
+          <cell name="msftcsa_resourcetype" width="150" />
+          <cell name="msftcsa_resourceidentifier" width="150" />
+          <cell name="msftcsa_resourcename" width="150" />
+          <cell name="msftcsa_responsibleobjectkey" width="150" />
+          <cell name="msftcsa_decision" width="150" />
+          <cell name="msftcsa_comment" width="150" />
+          <cell name="msftcsa_submissionkey" width="150" />
+          <cell name="msftcsa_submittedon" width="150" />
+        </row>
+      </grid>
+    </layoutxml>
+    <querytype>0</querytype>
+    <fetchxml>
+      <fetch version="1.0" mapping="logical">
+        <entity name="msftcsa_attestationitem">
+          <attribute name="msftcsa_attestationitemid" />
+          <attribute name="msftcsa_name" />
+          <attribute name="createdon" />
+          <order attribute="msftcsa_name" descending="false" />
+          <filter type="and">
+            <condition attribute="statecode" operator="eq" value="0" />
+          </filter>
+          <attribute name="msftcsa_assignmentkey" />
+          <attribute name="msftcsa_cycle" />
+          <attribute name="msftcsa_iscurrent" />
+          <attribute name="msftcsa_environmentkey" />
+          <attribute name="msftcsa_environmentname" />
+          <attribute name="msftcsa_resourcetype" />
+          <attribute name="msftcsa_resourceidentifier" />
+          <attribute name="msftcsa_resourcename" />
+          <attribute name="msftcsa_responsibleobjectkey" />
+          <attribute name="msftcsa_decision" />
+          <attribute name="msftcsa_comment" />
+          <attribute name="msftcsa_submissionkey" />
+          <attribute name="msftcsa_submittedon" />
+        </entity>
+      </fetch>
+    </fetchxml>
+    <IntroducedVersion>1.0</IntroducedVersion>
+    <LocalizedNames>
+      <LocalizedName description="Active Attestation Items" languagecode="1033" />
+    </LocalizedNames>
+  </savedquery>
+</savedqueries>
