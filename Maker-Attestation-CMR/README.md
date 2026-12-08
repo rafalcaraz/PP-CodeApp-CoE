@@ -18,8 +18,9 @@ Install **MakerAttestation first**, then deploy the CMR app separately.
   version included in this project; no global CLI install is needed.
 - Have the destination's **environment ID** and an administrator account.
   The environment must allow CLI app creation and external artifact deployment.
-- Confirm intended users have the required **CMR and Dataverse entitlements**.
-  Being separate from a Code App does not make this app license-free.
+- Cover each maker with **Power Apps Premium or a Copilot Credits spending policy
+  that includes Copilot Managed Runtime**. A Microsoft 365 Copilot license alone
+  does not cover runtime. See [Microsoft's licensing FAQ](https://learn.microsoft.com/en-us/copilot/managed-runtime/admin/apps/licensing-faq).
 
 ### First deployment
 
