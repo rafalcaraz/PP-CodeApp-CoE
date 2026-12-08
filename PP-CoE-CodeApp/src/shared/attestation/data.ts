@@ -9,7 +9,7 @@ const metadata: Parameters<typeof getClient>[0] = dataSourcesInfo;
 // The SDK retains the first client's source metadata. Extend the shared source
 // in place so this API is also visible after another service initialized it.
 metadata[source].apis[operation] = {
-  path: `/${operation}`, method: "POST",
+  path: `/api/data/v9.2/${operation}`, method: "POST",
   parameters: [{ name: "Request", in: "body", required: true, type: "string" }],
   responseInfo: { "200": { type: "object" } },
 };

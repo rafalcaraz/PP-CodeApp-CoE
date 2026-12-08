@@ -40,7 +40,11 @@ it("uses the existing delegated source when another service initialized SDK meta
       body: { Request: '{"operation":"identity"}' },
     } },
   });
-  expect(getClient.mock.calls[0][0]).toHaveProperty("msftcsa_savedconfigurations.apis.msftcsa_Attestation");
+  expect(getClient.mock.calls[0][0]).toHaveProperty("msftcsa_savedconfigurations.apis.msftcsa_Attestation", {
+    path: "/api/data/v9.2/msftcsa_Attestation", method: "POST",
+    parameters: [{ name: "Request", in: "body", required: true, type: "string" }],
+    responseInfo: { "200": { type: "object" } },
+  });
 });
 it("surfaces missing backend, malformed responses and missing host tenant without fallback", async () => {
   execute.mockResolvedValueOnce({ success: false, error: new Error("Synthetic backend unavailable") });

@@ -189,6 +189,8 @@ personal reviews and a server-authorized administrator experience.
 The Code App transport registers the unbound API on the existing shared SDK
 source metadata, not a private copy: the SDK retains its first initialized
 metadata provider, including when another inventory service runs first.
+Its action path includes the Dataverse Web API prefix; the SDK resolves custom
+API paths against the organization root, not an implicit Web API base path.
 
 ## Managed Apps Estate dashboard
 
