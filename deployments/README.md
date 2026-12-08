@@ -72,15 +72,16 @@ established separately.
    backend updates; keep the private key outside source control.
 2. Export a **managed** backend from the approved authoring environment. Inspect
    the actual ZIP: solution identity/version, managed flag, component inventory,
-   missing dependencies, API/roles/guards and intended assembly. Keep its hash
+   missing dependencies, roles/table validation and intended assembly. Keep its hash
    and private evidence. Repacking unmanaged source is not proof of a managed
    export or a successful destination import.
 3. Inventory the destination before import. For an update, preserve the prior
    verified package, version, registration and recovery plan; reject unexpected
    drift. Do not assume the previous deployment succeeded because an import did.
 4. Import that backend into the confirmed destination, then verify the installed
-   version, managed status, two tables/keys, concurrency, Custom API parameters,
-   signed sandbox assembly, synchronous guards and exact role privileges.
+   version, managed status, two tables/keys, safe item context columns,
+   signed sandbox assembly, synchronous table validation and exact role privileges.
+   The maker role needs user-level Item Read and Write, not Campaign access.
    Do not register an unmanaged replacement over the managed backend.
 5. In the isolated destination workspace, create the approved new CMR app or
    bind its existing identity. For Maker Attestation, use native `ms app init`
@@ -107,12 +108,14 @@ Never use `pac code push` for a CMR app.
 
 ### Maker Attestation acceptance
 
-- `identity` matches the native signed-in Entra object ID. `canAdminister` uses
-  the same effective Dataverse authorization as administrative commands.
+- The Dataverse connection caller matches the native signed-in Entra object ID.
+  Roles select the administrator experience; Dataverse authorizes every actual
+  table read and update independently of that UI choice.
 - Administrators can track current counts, decisions, comments and historic
   cycles. Ordinary makers cannot load campaigns or another maker's items.
 - Verify with **two real, least-privilege users**, not only a System
-  Administrator. Test forged access, finality, idempotent retry, stale cycle,
+  Administrator. Test forged access, repeated edits while open, rejection after
+  closure, retry after partial campaign creation, stale cycle,
   explicit reopen and history preservation. Obtain approval for test writes;
   use synthetic resources and retain/close history instead of deleting it.
 - Test campaign links in the real host, reload persistence, delegated connector

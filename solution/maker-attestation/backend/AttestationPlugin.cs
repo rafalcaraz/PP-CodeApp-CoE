@@ -27,7 +27,15 @@ namespace MakerAttestation
                     (parent.SharedVariables.Contains("tag") && Equals(parent.SharedVariables["tag"], Marker))));
                 if (parent.MessageName == "msftcsa_Attestation" && marked) return;
             }
-            throw Contract.Error("Direct table mutations are prohibited. Use msftcsa_Attestation.");
+            // These standard tables run their per-record Create/Update steps
+            // inside the merged bulk pipeline, including for single-row requests.
+            if (context.MessageName == "CreateMultiple" || context.MessageName == "UpdateMultiple") return;
+            var factory = (IOrganizationServiceFactory)provider.GetService(typeof(IOrganizationServiceFactory));
+            if (context.InputParameters == null || !context.InputParameters.Contains("Target") || !(context.InputParameters["Target"] is Entity))
+                throw Contract.Error("Use normal Create or Update for attestation records (received " + context.MessageName + ").");
+            new TableWrites(factory.CreateOrganizationService(context.InitiatingUserId),
+                factory.CreateOrganizationService(null), context.InitiatingUserId)
+                .Apply(context.MessageName, (Entity)context.InputParameters["Target"]);
         }
     }
 
@@ -124,7 +132,7 @@ namespace MakerAttestation
         {
             if (!CanAdminister()) throw Contract.Error("Campaign administrator authority is required.");
         }
-        bool CanAdminister()
+        internal bool CanAdminister()
         {
             var privileges = system.RetrieveMultiple(Query("privilege", "name", "prvWritemsftcsa_attestationcampaign"));
             if (privileges.Entities.Count != 1) throw Contract.Error("Campaign administrator privilege is unavailable.");
@@ -233,7 +241,7 @@ namespace MakerAttestation
             }
             return true;
         }
-        Entity User(string objectId)
+        internal Entity User(string objectId)
         {
             var query = Query("systemuser", "azureactivedirectoryobjectid", new Guid(objectId));
             query.Criteria.AddCondition("isdisabled", ConditionOperator.Equal, false);

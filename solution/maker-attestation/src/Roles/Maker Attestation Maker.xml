@@ -4,5 +4,6 @@
   <IsAutoAssigned>0</IsAutoAssigned>
   <RolePrivileges>
     <RolePrivilege name="prvReadmsftcsa_AttestationItem" level="Basic" />
+    <RolePrivilege name="prvWritemsftcsa_AttestationItem" level="Basic" />
   </RolePrivileges>
 </Role>

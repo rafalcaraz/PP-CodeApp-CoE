@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe("maker reviews", () => {
-  it("requires explicit confirmation, records the response, and presents it as read-only history", async () => {
+  it("requires confirmation and lets an open-campaign response be edited from history", async () => {
     const user = userEvent.setup();
     submitReview.mockResolvedValue(accepted());
     render(<App />);
@@ -51,6 +51,15 @@ describe("maker reviews", () => {
     await user.click(await screen.findByRole("button", { name: "Close resource review" }));
     await user.click(await screen.findByRole("tab", { name: "History (1)" }));
     expect(await screen.findByRole("button", { name: "View Synthetic app" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "View Synthetic app" }));
+    expect(await screen.findByRole("radio", { name: /^Keep/ })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("Still needed.");
+    await user.click(screen.getByRole("radio", { name: /^Retire/ }));
+    submitReview.mockResolvedValue({ ...accepted(), choice: "retire" });
+    await user.click(screen.getByRole("button", { name: "Submit response" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm submission" }));
+    await screen.findByText("Response recorded.");
+    expect(submitReview).toHaveBeenLastCalledWith(expect.objectContaining({ itemId: review().itemId, choice: "retire" }));
   });
 
   it("preserves the exact response and request ID on an ambiguous failure and retry", async () => {

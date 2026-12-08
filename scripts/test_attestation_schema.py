@@ -89,7 +89,7 @@ class AttestationSchemaTests(unittest.TestCase):
         self.assertEqual(len(respondent), 1)
         self.assertEqual(respondent[0].findtext("CascadeDelete"), "RemoveLink")
 
-    def test_roles_are_unassigned_and_maker_cannot_read_parent_or_write_items(self):
+    def test_roles_are_unassigned_and_maker_can_only_read_write_owned_items(self):
         roles = [ET.parse(path).getroot() for path in (SOURCE / "Roles").glob("*.xml")]
         self.assertEqual({role.get("name") for role in roles},
                          {"Maker Attestation Administrator", "Maker Attestation Maker"})
@@ -98,7 +98,10 @@ class AttestationSchemaTests(unittest.TestCase):
             actual = {(privilege.get("name"), privilege.get("level"))
                       for privilege in role.findall("./RolePrivileges/RolePrivilege")}
             if role.get("name") == "Maker Attestation Maker":
-                self.assertEqual(actual, {("prvReadmsftcsa_AttestationItem", "Basic")})
+                self.assertEqual(actual, {
+                    ("prvReadmsftcsa_AttestationItem", "Basic"),
+                    ("prvWritemsftcsa_AttestationItem", "Basic"),
+                })
             else:
                 self.assertEqual(actual, {
                     ("prv" + action + "msftcsa_Attestation" + table, "Global")

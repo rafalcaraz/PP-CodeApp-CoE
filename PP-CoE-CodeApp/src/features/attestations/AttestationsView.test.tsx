@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
@@ -34,11 +34,22 @@ const item: AttestationItemView = {
 };
 beforeEach(() => {
   vi.resetAllMocks();
+  // JSDOM has no layout; Tabster otherwise treats the dialog as hidden.
+  vi.spyOn(document.body, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1024, 768));
+  vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function(this: HTMLElement) {
+    const style = window.getComputedStyle(this);
+    if (!this.isConnected || this.hidden || style.position === "fixed" || style.display === "none") return null;
+    for (let node = this.parentElement; node; node = node.parentElement) {
+      if (node.hidden || window.getComputedStyle(node).display === "none") return null;
+    }
+    return this.parentElement;
+  });
   campaigns.mockResolvedValue([campaign]);
   track.mockResolvedValue([item]);
   reopen.mockResolvedValue({ itemId: nextId, cycle: 2 });
   close.mockResolvedValue({ campaignId, phase: "closed" });
 });
+afterEach(() => vi.restoreAllMocks());
 function show() {
   render(<FluentProvider theme={webLightTheme}><MemoryRouter initialEntries={[`/attestations?campaignId=${campaignId}`]}>
     <AttestationsView />

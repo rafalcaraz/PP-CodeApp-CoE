@@ -29,7 +29,7 @@ $compiler = Join-Path $Tools 'Microsoft.Net.Compilers.Toolset.4.8.0\tasks\net472
 $references = @('mscorlib', 'System', 'System.Core', 'System.Xml', 'System.Runtime.Serialization', 'System.ServiceModel') |
     ForEach-Object { "/reference:$(Join-Path $refs "$_.dll")" }
 $references += "/reference:$(Join-Path $sdk 'Microsoft.Xrm.Sdk.dll')", "/reference:$(Join-Path $sdk 'Microsoft.Crm.Sdk.Proxy.dll')"
-$source = @('AssemblyInfo.cs', 'Json.cs', 'Contract.cs', 'AttestationPlugin.cs') |
+$source = @('AssemblyInfo.cs', 'Json.cs', 'Contract.cs', 'AttestationPlugin.cs', 'TableWrites.cs') |
     ForEach-Object { Join-Path $PSScriptRoot $_ }
 $assembly = Join-Path $Output 'MakerAttestation.Backend.dll'
 & $compiler /nologo /noconfig /nostdlib+ /target:library /langversion:7.3 /deterministic+ /optimize+ /warnaserror+ "/keyfile:$Key" "/out:$assembly" $references $source

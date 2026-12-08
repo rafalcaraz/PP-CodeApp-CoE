@@ -11822,5 +11822,33 @@ export const dataSourcesInfo = {
     "primaryKey": "msftcsa_savedconfigurationid",
     "dataSourceType": "Dataverse",
     "apis": {}
+  },
+  "msftcsa_attestationcampaigns": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "msftcsa_attestationcampaignid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "msftcsa_attestationitems": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "msftcsa_attestationitemid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "systemusers": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "systemuserid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "teams": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "teamid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
   }
 };

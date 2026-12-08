@@ -34,8 +34,8 @@ export function ResponseDrawer({ item, onClose, onSaved }: {
   onSaved: (item: AttestationItemView) => void;
 }) {
   const styles = useStyles();
-  const [choice, setChoice] = useState<AttestationChoice | null>(null);
-  const [comment, setComment] = useState("");
+  const [choice, setChoice] = useState<AttestationChoice | null>(item.choice);
+  const [comment, setComment] = useState(item.comment);
   const [requestId] = useState(() => crypto.randomUUID());
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ export function ResponseDrawer({ item, onClose, onSaved }: {
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState<AttestationSubmission | null>(null);
   const submitting = useRef(false);
-  const canRespond = item.isCurrent && item.choice === null && item.campaignPhase === "active";
+  const canRespond = item.isCurrent && item.campaignPhase === "active" && !recorded;
   const savedChoice = choices.find((candidate) => candidate.value === item.choice);
   const selectedChoice = choices.find((candidate) => candidate.value === choice);
 
@@ -89,7 +89,7 @@ export function ResponseDrawer({ item, onClose, onSaved }: {
         {canRespond && confirming ? <section className={styles.confirmation} aria-label="Confirm response">
           <Text as="h3" size={500} weight="semibold">Submit your response?</Text>
           <Text><strong>{selectedChoice?.label}</strong> for <strong>{item.resourceName}</strong>.</Text>
-          <Text>Your response will be final unless an administrator reopens the review.</Text>
+          <Text>You can update your response while this campaign remains open.</Text>
           {choice === "retire" && <Text>No resource will be deleted or changed by this response.</Text>}
           {busy && <Spinner size="small" label="Recording your response..." />}
         </section> : canRespond ? <div className={styles.form}>
@@ -105,7 +105,7 @@ export function ResponseDrawer({ item, onClose, onSaved }: {
             <Textarea value={comment} disabled={busy || attempt !== null} maxLength={10000} resize="vertical" rows={5}
               onChange={(_, data) => setComment(data.value)} />
           </Field>
-          <Text size={200} className={styles.secondary}>Once submitted, your response is final unless an administrator reopens this review.</Text>
+          <Text size={200} className={styles.secondary}>You can update your response while this campaign remains open.</Text>
         </div> : <div className={styles.context}>
           <Text weight="semibold">{savedChoice ? "Recorded response" : "Review unavailable"}</Text>
           {savedChoice ? <>

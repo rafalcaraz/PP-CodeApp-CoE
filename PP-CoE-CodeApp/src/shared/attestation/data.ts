@@ -1,19 +1,13 @@
 import { getClient } from "@microsoft/power-apps/data";
 import { getContext } from "@microsoft/power-apps/app";
-import { createAttestationClient } from "@ppcoe/attestation-contract/client";
+import { createAttestationRowsClient } from "@ppcoe/attestation-contract/crud";
 import { dataSourcesInfo } from "../../../.power/schemas/appschemas/dataSourcesInfo";
 
-const source = "msftcsa_savedconfigurations";
-const operation = "msftcsa_Attestation";
-const metadata: Parameters<typeof getClient>[0] = dataSourcesInfo;
-// The SDK retains the first client's source metadata. Extend the shared source
-// in place so this API is also visible after another service initialized it.
-metadata[source].apis[operation] = {
-  path: `/api/data/v9.2/${operation}`, method: "POST",
-  parameters: [{ name: "Request", in: "body", required: true, type: "string" }],
-  responseInfo: { "200": { type: "object" } },
-};
-const client = getClient(metadata);
+const client = getClient(dataSourcesInfo);
+function accepted<T>(result: { success: boolean; data: T; error?: unknown }): T {
+  if (!result.success) throw result.error ?? new Error("Dataverse did not accept the attestation request.");
+  return result.data;
+}
 
 export async function attestationTenantId(): Promise<string> {
   const { user } = await getContext();
@@ -21,16 +15,18 @@ export async function attestationTenantId(): Promise<string> {
   return user.tenantId;
 }
 
-// SDK 1.6 customapi uses the app's existing Dataverse environment and delegated
-// identity. This adds no connector, table registration or mandatory solution dependency.
-export const attestation = createAttestationClient(async (command) => {
-  const result = await client.executeAsync<{ Request: string }, { Response: string }>({
-    dataverseRequest: {
-      action: "customapi", parameters: { tableName: source, operationName: operation, body: { Request: JSON.stringify(command) } },
-    },
-  });
-  if (!result.success) throw result.error ?? new Error("Dataverse did not accept the attestation request.");
-  if (typeof result.data?.Response !== "string") throw new Error("Dataverse returned an unsupported attestation response.");
-  const response: unknown = JSON.parse(result.data.Response);
-  return response;
+export const attestation = createAttestationRowsClient({
+  async list(table, options) {
+    const result = await client.retrieveMultipleRecordsAsync<Record<string, unknown>>(table, {
+      filter: options.filter, expand: options.expand, skipToken: options.page, maxPageSize: 200,
+    });
+    const rows = accepted(result);
+    if (!Array.isArray(rows)) throw new Error("Dataverse did not return attestation rows.");
+    const nextPage = result.skipToken ?? (result.nextLink ? new URL(result.nextLink).searchParams.get("$skiptoken") : undefined);
+    if (result.nextLink && !nextPage) throw new Error("Dataverse returned an unsupported continuation link.");
+    return { rows, nextPage: nextPage ?? undefined };
+  },
+  async get(table, id) { return accepted(await client.retrieveRecordAsync<Record<string, unknown>>(table, id)); },
+  async create(table, row) { accepted(await client.createRecordAsync(table, row)); },
+  async update(table, id, changes) { accepted(await client.updateRecordAsync(table, id, changes)); },
 });

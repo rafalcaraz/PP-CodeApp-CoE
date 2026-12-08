@@ -140,7 +140,7 @@ export function AttestationsView() {
               tab === "pending" ? "There are no active resources awaiting your response." : "Submitted responses and previous cycles will appear here."}</Text>
         </div>}
       </div>
-      <Text size={200} className={styles.secondary}>Responses are final unless an administrator reopens the review. Choosing Retire does not delete or change a resource.</Text>
+      <Text size={200} className={styles.secondary}>Open a recorded response to update it while the campaign is open. Choosing Retire does not delete or change a resource.</Text>
     </>}
     {selected && <ResponseDrawer key={selected.itemId} item={selected} onClose={() => setSelectedId(null)}
       onSaved={(saved) => setItems((previous) => previous.map((item) => item.itemId === saved.itemId ? saved : item))} />}

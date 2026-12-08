@@ -14,7 +14,7 @@ namespace MakerAttestation
     internal sealed class FakeService : IOrganizationService
     {
         internal readonly Dictionary<Guid, Entity> Rows = new Dictionary<Guid, Entity>();
-        internal bool IsAdmin = true, HasRead = true, Conflict, TeamAdmin;
+        internal bool IsAdmin = true, HasRead = true, HasWrite = true, Conflict, TeamAdmin;
         internal PrivilegeDepth AdminDepth = PrivilegeDepth.Global;
         internal int Writes;
         internal readonly List<string> MutationTags = new List<string>();
@@ -111,7 +111,8 @@ namespace MakerAttestation
             if (request is RetrievePrincipalAccessRequest)
             {
                 var result = new RetrievePrincipalAccessResponse();
-                result.Results["AccessRights"] = HasRead ? AccessRights.ReadAccess : AccessRights.None;
+                result.Results["AccessRights"] = (HasRead ? AccessRights.ReadAccess : AccessRights.None) |
+                    (HasWrite ? AccessRights.WriteAccess : AccessRights.None);
                 return result;
             }
             var update = request as UpdateRequest;
@@ -414,7 +415,76 @@ namespace MakerAttestation
                 ((Dictionary<string, object>)query["initialOptions"])["Skip"] = 1;
                 Denied(() => Contract.Query(Json.Parse(Json.Stringify(query))));
             });
-            Test("direct mutation guard requires actual trusted Custom API ancestry", () => {
+            Test("ordinary updates allow the assigned maker to edit answers while open", () => {
+                var fake = Seed(); fake.IsAdmin = false;
+                var writes = new TableWrites(fake, fake, Actor);
+                var update = new Entity(Router.Item, Item) {
+                    ["msftcsa_decision"] = new OptionSetValue(Router.Preparing),
+                    ["msftcsa_comment"] = "First response", ["msftcsa_submissionkey"] = Guid.NewGuid().ToString(),
+                    ["modifiedon"] = DateTime.UtcNow, ["modifiedby"] = new EntityReference("systemuser", Actor),
+                    ["modifiedonbehalfby"] = null
+                };
+                writes.Apply("Update", update); fake.Update(update);
+                update = new Entity(Router.Item, Item) {
+                    ["msftcsa_decision"] = new OptionSetValue(Router.Preparing + 1),
+                    ["msftcsa_comment"] = "Changed response", ["msftcsa_submissionkey"] = Guid.NewGuid().ToString()
+                };
+                writes.Apply("Update", update); fake.Update(update);
+                Assert(((OptionSetValue)fake.Rows[Item]["msftcsa_decision"]).Value == Router.Preparing + 1 &&
+                    Equals(fake.Rows[Item]["msftcsa_comment"], "Changed response") &&
+                    ((EntityReference)fake.Rows[Item]["msftcsa_submittedby"]).Id == Actor);
+                fake.Rows[Campaign]["msftcsa_phase"] = new OptionSetValue(Router.Closed);
+                Denied(() => writes.Apply("Update", update));
+            });
+            Test("ordinary context backfill accepts platform audit fields but still requires administrator authority", () => {
+                var fake = Seed();
+                var target = new Entity(Router.Item, Item) {
+                    ["msftcsa_campaigntitle"] = "Synthetic", ["msftcsa_campaigninstructions"] = "Please respond",
+                    ["msftcsa_campaignphase"] = Router.Active, ["modifiedon"] = DateTime.UtcNow,
+                    ["modifiedby"] = new EntityReference("systemuser", Actor), ["modifiedonbehalfby"] = null
+                };
+                new TableWrites(fake, fake, Actor).Apply("Update", target);
+                fake.IsAdmin = false;
+                Denied(() => new TableWrites(fake, fake, Actor).Apply("Update", target));
+            });
+            Test("ordinary maker updates reject other owners and protected snapshot or audit fields", () => {
+                foreach (string column in new[] { "ownerid", "msftcsa_resourceidentifier", "msftcsa_submittedby",
+                    "msftcsa_campaigntitle", "msftcsa_iscurrent", "msftcsa_campaignphase" }) {
+                    var fake = Seed(); fake.IsAdmin = false;
+                    Denied(() => new TableWrites(fake, fake, Actor).Apply("Update",
+                        new Entity(Router.Item, Item) { [column] = "forged" }));
+                }
+                var service = Seed(); service.Rows[Item]["ownerid"] = new EntityReference("systemuser", Guid.NewGuid());
+                Denied(() => new TableWrites(service, service, Actor).Apply("Update", new Entity(Router.Item, Item) {
+                    ["msftcsa_decision"] = new OptionSetValue(Router.Preparing)
+                }));
+            });
+            Test("ordinary activation requires complete assignments with maker read and write", () => {
+                var fake = Seed(false); fake.HasWrite = false;
+                Denied(() => new TableWrites(fake, fake, Actor).Apply("Update", new Entity(Router.Campaign, Campaign) {
+                    ["msftcsa_phase"] = new OptionSetValue(Router.Active)
+                }));
+                fake.HasWrite = true;
+                new TableWrites(fake, fake, Actor).Apply("Update", new Entity(Router.Campaign, Campaign) {
+                    ["msftcsa_phase"] = new OptionSetValue(Router.Active)
+                });
+                Assert(Equals(fake.Rows[Item]["msftcsa_campaignphase"], Router.Active));
+            });
+            Test("ordinary assignment creation derives ownership and only safe campaign context", () => {
+                var fake = Seed(false);
+                var row = FakeService.Clone(fake.Rows[Item]);
+                row.Id = Guid.NewGuid();
+                row.Attributes.Remove("msftcsa_assignmentkey");
+                new TableWrites(fake, fake, Actor).Apply("Create", row);
+                Assert(((EntityReference)row["ownerid"]).Id == Actor &&
+                    Equals(row["msftcsa_campaigntitle"], "Synthetic") &&
+                    Equals(row["msftcsa_campaigninstructions"], "Please respond") &&
+                    Equals(row["msftcsa_campaignphase"], Router.Preparing) &&
+                    !row.Contains("msftcsa_querytext") && !row.Contains("msftcsa_sourcescope"));
+                fake.IsAdmin = false;
+                Denied(() => new TableWrites(fake, fake, Actor).Apply("Create", row));
+            });
+            Test("legacy ancestry does not authorize an unmarked request", () => {
                 var guard = new WriteGuard();
                 Denied(() => guard.Execute(new Provider(Proxy.Context("ParentContext", null))));
                 Denied(() => guard.Execute(new Provider(Proxy.Context("ParentContext", null,
@@ -426,6 +496,12 @@ namespace MakerAttestation
                 parent = Proxy.Context("MessageName", "msftcsa_Attestation", "SharedVariables", new ParameterCollection());
                 guard.Execute(new Provider(Proxy.Context("ParentContext", parent,
                     "SharedVariables", new ParameterCollection { ["tag"] = WriteGuard.Marker })));
+            });
+            Test("merged bulk envelopes leave validation to the standard per-record pipelines", () => {
+                foreach (var message in new[] { "CreateMultiple", "UpdateMultiple" })
+                    new WriteGuard().Execute(new Provider(Proxy.Context("MessageName", message,
+                        "ParentContext", null, "SharedVariables", new ParameterCollection(),
+                        "InputParameters", new ParameterCollection { ["Targets"] = new EntityCollection() })));
             });
             Test("internal service stamps all nested writes with documented read-only tag", () => {
                 var fake = Seed();

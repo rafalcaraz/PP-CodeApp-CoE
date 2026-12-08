@@ -1,27 +1,24 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { attestation } from "./attestation";
-
-const { action } = vi.hoisted(() => ({ action: vi.fn() }));
+const { list } = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("../../generated/services/MicrosoftDataverseService", () => ({
-  MicrosoftDataverseService: { PerformUnboundAction: action },
+  MicrosoftDataverseService: { ListRecords: list },
 }));
-
 beforeEach(() => vi.resetAllMocks());
-
-it("uses the generated native unbound action and validates its response", async () => {
-  action.mockResolvedValue({ success: true, data: { Response: JSON.stringify({ items: [], nextPage: null }) } });
-  expect(await attestation.mine()).toEqual([]);
-  expect(action).toHaveBeenCalledWith("msftcsa_Attestation", {
-    Request: JSON.stringify({ operation: "mine", page: null }),
-  });
+it("lists ordinary rows and follows native Dataverse continuation tokens", async () => {
+  list.mockResolvedValueOnce({ success: true, data: { value: [],
+    "@odata.nextLink": "https://example.crm.dynamics.com/api/data/v9.2/msftcsa_attestationcampaigns?$skiptoken=next" } })
+    .mockResolvedValueOnce({ success: true, data: { value: [] } });
+  expect(await attestation.campaigns()).toEqual([]);
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(list.mock.calls[1][10]).toBe("next");
 });
-
-it("propagates connector failures and rejects unsupported success-shaped results", async () => {
+it("propagates connector failures and rejects unsupported row and paging shapes", async () => {
   const failure = new Error("Synthetic connector failure");
-  action.mockResolvedValueOnce({ success: false, error: failure });
-  await expect(attestation.mine()).rejects.toBe(failure);
-  for (const data of [{}, { Response: "{}" }, { Response: "not-json" }]) {
-    action.mockResolvedValueOnce({ success: true, data });
-    await expect(attestation.mine()).rejects.toThrow();
+  list.mockResolvedValueOnce({ success: false, error: failure });
+  await expect(attestation.campaigns()).rejects.toBe(failure);
+  for (const data of [{}, { value: [], "@odata.nextLink": "https://example.crm.dynamics.com/no-token" }]) {
+    list.mockResolvedValueOnce({ success: true, data });
+    await expect(attestation.campaigns()).rejects.toThrow();
   }
 });

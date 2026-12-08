@@ -15,11 +15,13 @@ The two independently registered Code Apps retain their existing solutions.
 
 The independent [Maker Attestation backbone](maker-attestation/README.md) lives
 under `solution/maker-attestation/src/`. It contains two custom Dataverse tables,
-query-provenance storage, the guarded Custom API, signed plug-ins and supplemental
+query-provenance storage, signed table validation and supplemental
 security roles. The [maker/admin CMR app](../Maker-Attestation-CMR/README.md) is a
 separate native deployment that consumes this backend. Neither is a third Code
 App. Both remain outside `code-apps.json` and the existing Code App
-deployment/release paths. Import the backend before binding/deploying its CMR
+deployment/release paths. CoE's campaign integration registers the attestation
+tables as Dataverse dependencies. Import the backend before upgrading that CoE
+version or binding/deploying its CMR
 consumer; a solution import does not deploy or share that CMR app.
 
 CoE retains inventory, governance, its existing Graph enrichment, and Admins V2

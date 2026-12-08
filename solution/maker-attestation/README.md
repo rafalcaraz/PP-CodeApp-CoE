@@ -4,14 +4,14 @@ Independent Dataverse solution **`MakerAttestation`**, publisher **`MicrosoftCSA
 prefix **`msftcsa`**. Platform-generated unmanaged schema lives in `src/`.
 This is not part of either existing Code App solution or `code-apps.json`.
 
-**Status: schema and transactional Dataverse backend.** The signed sandbox
-`msftcsa_Attestation` Custom API, synchronous mutation guards and two unassigned
-supplemental security roles implement caller identity, campaign staging,
-activation, maker responses, immutable history and administrative reopen.
+**Normal Dataverse records.** Both clients use ordinary table creates, reads and
+updates. Synchronous table validation and two supplemental security roles protect
+assignments and responses. Makers can edit their current answers while a campaign
+is open; previous review cycles remain preserved.
 See [`backend/README.md`](backend/README.md) for the protocol, security model,
 build, registration and validation commands. No email, flow, query worker,
 canvas app or automatic user grants are included. CMR and CoE integration
-are separate consumers of this boundary. Actual least-privilege multi-user
+are separate consumers of these tables. Actual least-privilege multi-user
 and destination-consent validation remains necessary before distribution.
 
 ## Two custom tables
@@ -23,8 +23,8 @@ and destination-consent validation remains necessary before distribution.
 for one cycle. Reopening must create the next cycle in this same table,
 preserving previous answers; no separate recipient or response table is needed.
 Recipient groups and progress counts can be derived from current-cycle items.
-Makers receive user-level Item Read only and no parent access; safe parent
-context is projected by the API rather than exposing the campaign table.
+Makers receive user-level Item Read/Write and no parent access; safe parent
+context is copied onto assignments rather than exposing the campaign table.
 
 Both tables are user/team owned. Dataverse supplies their primary GUIDs,
 ownership and creation/modification timestamps. Built-in users and ownership
@@ -69,12 +69,15 @@ relationships do not add custom business tables.
 | `msftcsa_submissionkey` | Text, 36 | Accepted submission request GUID |
 | `msftcsa_submittedon` | Optional date and time | Backend-derived acceptance time |
 | `msftcsa_submittedby` | Optional system-user lookup | Backend-derived respondent; removing the user clears the lookup |
+| `msftcsa_campaigntitle` | Text, 200 | Safe campaign title copied onto the assignment |
+| `msftcsa_campaigninstructions` | Multiline text, 20,000 | Safe maker instructions copied onto the assignment |
+| `msftcsa_campaignphase` | Whole number | Campaign phase option value copied for maker display |
 
 The Item alternate key is `(msftcsa_campaign, msftcsa_assignmentkey,
 msftcsa_cycle)`. This prevents duplicate assignment cycles, but does not by itself
-guarantee one current cycle or a single final submission. The backend
-enforces those invariants transactionally and rejects stale cycles, while
-synchronous guards reject direct table writes outside the trusted API.
+guarantee one current cycle. Normal Create/Update validation controls new
+cycles and rejects response updates to previous cycles or closed campaigns.
+Current responses are editable while their campaign is Active.
 Lookup navigation properties are case-sensitive: `msftcsa_Campaign` and
 `msftcsa_SubmittedBy`.
 
@@ -128,7 +131,7 @@ Queries can contain private literals and tenant-wide scope. Keep the parent
 administrator-only and expose only safe context alongside each maker's
 authorized items. Archive parsing is not execution approval, access control,
 proof of inventory completeness or a server-side immutability mechanism.
-Those server-side access/finality checks live in the guarded Custom API.
+Those server-side access checks live in the ordinary table pipelines.
 Table business-required settings are not a replacement for API validation.
 Retire is an answer only; nothing here deletes or retires resources.
 

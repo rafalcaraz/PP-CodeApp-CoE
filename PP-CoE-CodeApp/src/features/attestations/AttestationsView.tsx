@@ -123,7 +123,7 @@ export function AttestationsView() {
     <header className={styles.section}>
       <Text as="h1" size={600} weight="semibold">Attestations</Text>
       <Text>Track maker responses from durable campaign snapshots. Keep, Retire and Not mine record decisions; no resource changes or emails are performed.</Text>
-      <Text>This optional feature requires the MakerAttestation solution in the app's existing Dataverse environment and the Attestation Administrator role. No new connector or cloud binding is added to existing installations.</Text>
+      <Text>The MakerAttestation backend must be installed before deploying this app version. Campaign administration requires the Maker Attestation Administrator role or equivalent privileges in the app's Dataverse environment.</Text>
       <div><Button disabled={listBusy || detailBusy || writing} onClick={refresh}>Refresh campaigns</Button></div>
     </header>
     {notice && <Text role="status">{notice}</Text>}

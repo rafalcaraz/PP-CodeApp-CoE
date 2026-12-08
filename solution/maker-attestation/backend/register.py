@@ -14,6 +14,8 @@ import sys
 
 
 def cli(environment, path, body=None, method=None, solution=None):
+    from auth import get_cli_context
+
     launcher = shutil.which("dataverse")
     if not launcher:
         raise RuntimeError("The first-party Dataverse CLI must be installed and on PATH.")
@@ -21,7 +23,8 @@ def cli(environment, path, body=None, method=None, solution=None):
     # Bypass cmd.exe wrappers so JSON/filters are passed as literal arguments.
     prefix = [shutil.which("node"), str(entry)] if os.name == "nt" and entry.exists() else [launcher]
     command = prefix + ["api", "request", "--target", "dataverse",
-               "--environment", environment, "--path", path]
+               "--environment", environment, "--path", path,
+               "--context", get_cli_context("dv-solution")]
     if method:
         command += ["--method", method]
     if body is not None:
@@ -102,12 +105,6 @@ def main():
         for row in client.records.list("solutioncomponent", filter="_solutionid_value eq " + sol_id,
                                        select=["componenttype", "objectid"])
     }
-    api_types = {
-        row["primaryentityname"]: row["solutioncomponenttype"]
-        for row in client.records.list("solutioncomponentdefinition",
-                                       filter="startswith(primaryentityname,'customapi')",
-                                       select=["primaryentityname", "solutioncomponenttype"])
-    }
     publisher = client.records.retrieve("publisher", solutions[0]["_publisherid_value"])
     if publisher["uniquename"] != "MicrosoftCSA" or publisher["customizationprefix"] != "msftcsa":
         raise RuntimeError("Publisher mismatch.")
@@ -120,6 +117,17 @@ def main():
             },
         })
         print("Created msftcsa_capturediso (24-character exact UTC timestamp).", flush=True)
+    item_columns = metadata_client.tables.list_columns("msftcsa_attestationitem", select=["LogicalName"])
+    existing_item_columns = {column["LogicalName"] for column in item_columns}
+    for schema_name, spec in {
+        "msftcsa_CampaignTitle": {"type": "string", "max_length": 200, "display_name": "Campaign title"},
+        "msftcsa_CampaignInstructions": {"type": "memo", "max_length": 20000, "display_name": "Campaign instructions"},
+        "msftcsa_CampaignPhase": {"type": "int", "min_value": 937670000, "max_value": 937670003,
+                                  "display_name": "Campaign phase"},
+    }.items():
+        if schema_name.lower() not in existing_item_columns:
+            metadata_client.tables.add_columns("msftcsa_attestationitem", {schema_name: spec})
+            print("Created", schema_name.lower(), flush=True)
     for table in ("msftcsa_attestationcampaign", "msftcsa_attestationitem"):
         metadata = cli(args.environment, "/api/data/v9.2/EntityDefinitions(LogicalName='" + table +
                        "')?$select=MetadataId,IsOptimisticConcurrencyEnabled")
@@ -132,36 +140,18 @@ def main():
         "name": "MakerAttestation.Backend", "version": "1.0.0.0",
         "culture": "neutral", "isolationmode": 2, "sourcetype": 0,
         "content": base64.b64encode(args.assembly.read_bytes()).decode("ascii"),
-        "description": "Two-table Maker Attestation transactional Custom API and mutation guards.",
+        "description": "Two-table Maker Attestation validation for ordinary Dataverse record writes.",
     }, 91)
     if args.update_assembly_only:
         persist()
         print("Updated signed plugin assembly; existing guards/API/roles unchanged.")
         return
-    for short in ("AttestationPlugin", "WriteGuard"):
+    for short in ("WriteGuard",):
         typename = "MakerAttestation." + short
         components[short] = ensure("plugintype", "typename eq '" + typename + "'", {
             "typename": typename, "name": typename, "friendlyname": typename,
             "pluginassemblyid@odata.bind": "/pluginassemblies(" + components["assembly"] + ")",
         })
-    persist()
-
-    components["api"] = ensure("customapi", "uniquename eq 'msftcsa_Attestation'", {
-        "uniquename": "msftcsa_Attestation", "name": "Maker Attestation",
-        "displayname": "Maker Attestation", "description": "Authorized transactional attestation command router.",
-        "bindingtype": 0, "isfunction": False, "isprivate": False,
-        "allowedcustomprocessingsteptype": 0,
-        "PluginTypeId@odata.bind": "/plugintypes(" + components["AttestationPlugin"] + ")",
-    }, api_types["customapi"])
-    for table, field in (("customapirequestparameter", "Request"), ("customapiresponseproperty", "Response")):
-        payload = {
-            "uniquename": field, "name": field, "displayname": field, "type": 10,
-            "CustomAPIId@odata.bind": "/customapis(" + components["api"] + ")",
-        }
-        if field == "Request":
-            payload["isoptional"] = False
-        components[field] = ensure(table, "_customapiid_value eq " + components["api"] +
-                                   " and uniquename eq '" + field + "'", payload, api_types[table])
     persist()
 
     # Standard-table bulk requests dispatch their individual Create/Update pipeline.
@@ -216,7 +206,7 @@ def main():
         grants = []
         for table in ("msftcsa_attestationcampaign", "msftcsa_attestationitem"):
             actions = ("Create", "Read", "Write", "Delete", "Append", "AppendTo", "Assign", "Share") if admin else (
-                ("Read",) if table.endswith("item") else ())
+                ("Read", "Write") if table.endswith("item") else ())
             for action in actions:
                 privilege = find("privilege", "name eq 'prv" + action + table + "'")
                 if len(privilege) != 1:
@@ -243,15 +233,34 @@ def main():
     membership = list(client.records.list("solutioncomponent", filter="_solutionid_value eq " + sol_id,
                                           select=["componenttype", "objectid"]))
     evidence["membership"] = [dict(row) for row in membership]
-    for key, kind in (("assembly", 91), ("api", api_types["customapi"])):
+    for key, kind in (("assembly", 91),):
         if not any(row["componenttype"] == kind and row["objectid"] == components[key] for row in membership):
             raise RuntimeError("Solution membership missing for " + key)
     cli(args.environment, "/api/data/v9.2/PublishXml",
         {"ParameterXml": "<importexportxml><entities><entity>msftcsa_attestationcampaign</entity>"
                          "<entity>msftcsa_attestationitem</entity></entities></importexportxml>"})
+    parents = {}
+    migrated = 0
+    for row in client.records.list("msftcsa_attestationitem", select=[
+        "msftcsa_attestationitemid", "_msftcsa_campaign_value", "msftcsa_campaigntitle",
+        "msftcsa_campaigninstructions", "msftcsa_campaignphase",
+    ]):
+        parent_id = row["_msftcsa_campaign_value"]
+        if parent_id not in parents:
+            parents[parent_id] = client.records.retrieve("msftcsa_attestationcampaign", parent_id)
+        parent = parents[parent_id]
+        context = {
+            "msftcsa_campaigntitle": parent["msftcsa_name"],
+            "msftcsa_campaigninstructions": parent.get("msftcsa_instructions") or "",
+            "msftcsa_campaignphase": parent["msftcsa_phase"],
+        }
+        if any(row.get(key) != value for key, value in context.items()):
+            client.records.update("msftcsa_attestationitem", row["msftcsa_attestationitemid"], context)
+            migrated += 1
+    evidence["safeItemContextBackfilled"] = migrated
     evidence["registered"] = True
     persist()
-    print("Registered API, guarded tables and unassigned least-privilege roles. Evidence:", args.evidence)
+    print("Registered normal table validation and maker Read/Write role; no user role assignments. Evidence:", args.evidence)
 
 
 if __name__ == "__main__":

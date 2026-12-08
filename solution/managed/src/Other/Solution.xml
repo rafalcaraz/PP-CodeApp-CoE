@@ -102,6 +102,14 @@
         </Required>
         <Dependent type="29" displayName="DownloadFile-Dataverse" id="{8eee7be1-6d75-f111-ab0f-000d3a34206e}" />
       </MissingDependency>
+      <MissingDependency>
+        <Required type="1" schemaName="msftcsa_attestationcampaign" displayName="Attestation Campaign" solution="Active" />
+        <Dependent type="300" schemaName="msftcsa_ppcoecodeapp_63a36" displayName="PP-COE-CodeApp" />
+      </MissingDependency>
+      <MissingDependency>
+        <Required type="1" schemaName="msftcsa_attestationitem" displayName="Attestation Item" solution="Active" />
+        <Dependent type="300" schemaName="msftcsa_ppcoecodeapp_63a36" displayName="PP-COE-CodeApp" />
+      </MissingDependency>
     </MissingDependencies>
   </SolutionManifest>
 </ImportExportXml>

@@ -186,11 +186,13 @@ feature does not add a mandatory connector or silently use another organization.
 The separate [CMR maker app](../../Maker-Attestation-CMR/README.md) provides both
 personal reviews and a server-authorized administrator experience.
 
-The Code App transport registers the unbound API on the existing shared SDK
-source metadata, not a private copy: the SDK retains its first initialized
-metadata provider, including when another inventory service runs first.
-Its action path includes the Dataverse Web API prefix; the SDK resolves custom
-API paths against the organization root, not an implicit Web API base path.
+Both apps use ordinary Dataverse row reads, creates and updates, not a custom
+attestation operation. Makers can update their current response while its campaign
+is Active. Closed campaigns and previous cycles remain read-only.
+The Code App registers Campaign, Item, system-user and team tables in its normal
+Dataverse configuration. Install MakerAttestation before deploying this CoE
+version. Safe campaign title/instructions/phase
+are copied onto assignments; makers do not receive access to the original query.
 
 ## Managed Apps Estate dashboard
 

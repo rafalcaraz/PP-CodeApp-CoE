@@ -1,15 +1,15 @@
 # Attestation contract
 
-Portable, versioned data contracts for the planned Dataverse/CMR attestation
+Portable, versioned data contracts for the Dataverse/CMR attestation
 app and independent SharePoint canvas alternative. This package has no runtime
 connector, authentication or tenant dependency.
 
-**Implementation status:** contracts only. It does not create campaigns, persist
-responses, send email, provision permissions or enforce server-side finality.
-Neither maker app nor the PP CoE campaign integration is implemented here.
+`createAttestationRowsClient` from `@ppcoe/attestation-contract/crud` implements
+the shared campaign and response workflow over ordinary Dataverse row operations.
+The host app supplies its existing delegated connection; this package has no
+HTTP client or custom attestation operation. It does not send email or grant access.
 The separate [Dataverse schema](../../solution/maker-attestation/README.md)
-provides storage definitions; importing it does not install these missing
-application/security behaviors.
+provides storage and server-side table validation.
 
 ## Contract
 
@@ -42,7 +42,7 @@ escaping in the serialized archive.
 
 `parseCampaignSeed` optionally carries this archive with an already-complete
 snapshot; file imports without an originating query remain valid.
-The eventual Maker Research launcher must include the query from the completed
+The Maker Research launcher must include the query from the completed
 run, not unsaved editor state. `parseCampaignQueryRequest` instead requires a
 query, explicit tenant/scope and `populationMode: "query-request"`; it rejects
 resource rows, capture timestamps and completeness claims. This is an unexecuted
@@ -55,9 +55,15 @@ timestamp fields cannot be supplied by the caller. Retire is an answer, not an
 instruction to delete or modify the resource.
 
 The backend must independently authenticate the caller, verify their current
-assignment/cycle, enforce finality, deduplicate requests, and preserve accepted
+assignment/cycle, reject closed-campaign updates, and preserve previous-cycle
 history when an administrator reopens an item. Client-side parsing is not an
 authorization boundary.
+
+Current responses can be updated while the campaign is open. The row client
+creates a Preparing campaign, creates missing assignments, then updates its phase
+to Active. A retry reuses the same campaign request ID rather than duplicating it.
+These are separate normal record requests, not one cross-record transaction.
+The older `/client` entry point remains for legacy API compatibility only.
 
 ## Local checks
 
