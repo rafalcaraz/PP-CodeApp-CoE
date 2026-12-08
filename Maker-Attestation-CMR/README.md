@@ -7,29 +7,85 @@ The solution has two custom tables: campaigns and assignment/response cycles.
 See the [repository deployment guide](../deployments/README.md) for independent
 backend/frontend promotion, private destination workspaces and acceptance gates.
 
-## Set up
+## Deploy the maker app
 
-1. Import the backend solution into the target Dataverse environment.
-2. Create or bind an externally built Copilot Managed Runtime app with the
-   native `ms` CLI. Keep its actual `ms.config.json` local; it is ignored.
-   The environment's policies must permit CLI app creation and external
-   artifact deployment.
-3. Add the Dataverse action source through the CLI using
-   `shared_commondataserviceforapps`, action mode, the
-   `msftcsa_attestationitem` table and the target environment. Generate clients;
-   never hand-edit `generated/`.
-4. Configure an individual delegated Dataverse connection, share the app only
-   with intended makers, and assign the solution's maker role separately.
-   Administrator permissions and a maker link do not provision other users.
-   Each user must review and accept the app's first-use Dataverse connection
-   consent before their reviews or administrative data can load.
-5. Run `npm ci`, `npm run test:run`, `npm run lint`, and `npm run build`.
-   Use `ms app pack` to inspect the native package and `ms app deploy` for an
-   explicitly approved target. This is not a `pac code push` deployment.
+The CoE solution ZIP does **not** install this app or its backend.
+Install **MakerAttestation first**, then deploy the CMR app separately.
 
-Availability, licensing and tenant policy for Copilot Managed Runtime and
-Dataverse must be confirmed for each tenant. This app does not promise that
-Dataverse or CMR is available without an appropriate entitlement.
+### Before you start
+
+- Install **Node.js 24.11 or newer**. The commands below use the Managed Apps CLI
+  version included in this project; no global CLI install is needed.
+- Have the destination's **environment ID** and an administrator account.
+  The environment must allow CLI app creation and external artifact deployment.
+- Confirm intended users have the required **CMR and Dataverse entitlements**.
+  Being separate from a Code App does not make this app license-free.
+
+### First deployment
+
+1. In Power Apps, select the destination environment and use **Solutions → Import**
+   to install the matching **MakerAttestation managed solution**. If using CoE
+   campaigns, use CoE's existing Dataverse environment so both apps see the same data.
+2. Get the repository source for your release, keeping its folder layout.
+   Use a separate working copy for each destination. Open PowerShell at the
+   repository root:
+
+   ```powershell
+   npm --prefix packages\attestation-contract ci
+   npm --prefix Maker-Attestation-CMR ci
+   Set-Location Maker-Attestation-CMR
+   npx ms auth login --account "<deployment-admin-UPN>"
+   npx ms auth status
+   ```
+
+3. Check that the signed-in account belongs to the intended tenant. Create the
+   app and connect it to that environment's attestation table:
+
+   ```powershell
+   $environmentId = "<destination-environment-ID>"
+   npx ms app init --display-name "Maker Attestation" --environment-id $environmentId --repo none
+   npx ms app add data-source --connector shared_commondataserviceforapps --as action `
+     --dataverse-environment-id $environmentId --table msftcsa_attestationitem --use-sso
+   npx ms app info
+   ```
+
+4. Confirm the app and environment shown by `app info`, then deploy and open it:
+
+   ```powershell
+   npx ms app deploy
+   npx ms app play
+   ```
+
+   Deployment builds and uploads the app. To inspect the build first, use
+   `npx ms app pack`. Do not use the Code App publisher or `pac code push`.
+
+### Give makers access
+
+Share with the intended makers, not the whole tenant:
+
+```powershell
+npx ms app share "<maker-UPN>" --access play
+```
+
+In Dataverse, also assign **Maker Attestation Maker** to those users.
+For campaign administrators, use **Maker Attestation Administrator**;
+existing System Administrators already have access. App sharing alone does
+not grant table permissions.
+
+Each user accepts their own Dataverse connection consent on first open.
+Before a wider rollout, check with two ordinary makers that each sees only
+their assignments and can save an answer. An administrator-only test is not enough.
+
+### Updating an existing app
+
+Back up the current deployment and upgrade the backend first. Keep that
+destination's private `ms.config.json` and existing Dataverse connection;
+never copy another tenant's configuration. Use the preparation/sign-in commands
+above, check `npx ms app info`, then run `npx ms app deploy`.
+**Do not run `app init` again**: it creates a new app.
+
+Keep local configuration out of git. For validation and recovery details, use the
+[deployment guide](../deployments/README.md).
 
 ## Identity and responses
 

@@ -199,8 +199,11 @@ PP-CodeApp-CoE/
 
 ### Install it from a release (admins)
 
-The Code App ships as a managed Power Platform solution. To stand it up in a
-tenant:
+The Code App ships as a managed Power Platform solution.
+
+For CoE releases with attestation support, import the separate
+**MakerAttestation managed solution first**. The CoE ZIP does not include that
+backend or the maker-facing CMR app.
 
 1. Download the latest managed solution zip from
    [Releases](../../releases).
@@ -219,6 +222,14 @@ the release workflow ships managed solutions, see
 For recurring red HTTP connection rows after import, see the
 [deployed admission diagnosis and recovery](solution/README.md#recurring-imported-app-admission-failure).
 Re-exporting a broken source publication does not repair it.
+
+### Deploy the Maker Attestation app
+
+The maker app is a separate **Copilot Managed Runtime (CMR)** deployment, not
+another Code App. After installing its backend, follow the
+[short deployment quick-start](Maker-Attestation-CMR/README.md#deploy-the-maker-app)
+for prerequisites, copyable CLI commands and maker access. The CoE release
+workflow does not deploy the CMR app.
 
 ### Run it locally (contributors)
 

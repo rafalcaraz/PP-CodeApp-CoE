@@ -3,6 +3,10 @@
 Deployable applications and their backends have independent identities and
 lifecycles. Sharing a repository does not make them one deployment.
 
+**Installing Maker Attestation?** Start with the
+[deployment quick-start](../Maker-Attestation-CMR/README.md#deploy-the-maker-app).
+This guide covers the additional validation, isolation and recovery details.
+
 | Unit | Source | Deployment mechanism | Dependencies |
 |---|---|---|---|
 | CoE Code App | `PP-CoE-CodeApp/` | Existing guarded publish/package tooling; `PPCoECodeApp` managed solution | Existing CoE connector/flow configuration |
