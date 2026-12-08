@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.ms/
+ms.config.json
+.env
+.env.*
+!.env.example
+*.local
+*.log

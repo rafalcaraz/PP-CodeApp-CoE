@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<savedqueries xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <savedquery>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>0</CanBeDeleted>
+    <isquickfindquery>0</isquickfindquery>
+    <isprivate>0</isprivate>
+    <isdefault>1</isdefault>
+    <savedqueryid>{2ea6f786-8e33-40a9-9f89-52e552a6c73e}</savedqueryid>
+    <layoutxml>
+      <grid name="resultset" jump="msftcsa_name" select="1" icon="1" preview="1">
+        <row name="result" id="msftcsa_attestationitemid">
+          <cell name="msftcsa_name" width="300" />
+          <cell name="createdon" width="125" />
+        </row>
+      </grid>
+    </layoutxml>
+    <querytype>1</querytype>
+    <fetchxml>
+      <fetch version="1.0" mapping="logical">
+        <entity name="msftcsa_attestationitem">
+          <attribute name="msftcsa_attestationitemid" />
+          <attribute name="msftcsa_name" />
+          <attribute name="createdon" />
+          <order attribute="msftcsa_name" descending="false" />
+        </entity>
+      </fetch>
+    </fetchxml>
+    <IntroducedVersion>1.0</IntroducedVersion>
+    <LocalizedNames>
+      <LocalizedName description="Attestation Item Advanced Find View" languagecode="1033" />
+    </LocalizedNames>
+  </savedquery>
+</savedqueries>

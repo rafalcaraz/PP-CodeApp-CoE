@@ -1,0 +1,15 @@
+:root {
+  font-family: "Segoe UI", "Segoe UI Web (West European)", sans-serif;
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+* {
+  box-sizing: border-box;
+}

@@ -1,12 +1,28 @@
 # Solution — Dataverse-side artifacts
 
-This repository contains two independently registered Code Apps and solutions.
+This repository contains independently deployed Code Apps, Dataverse backends
+and Copilot Managed Runtime (CMR) apps. See the
+[deployment guide](../deployments/README.md) for dependency order, private
+destination configuration and verification.
+
+The two independently registered Code Apps retain their existing solutions.
 [`code-apps.json`](../code-apps.json) is the app-to-solution mapping used by the tools.
 
 | App | Unmanaged source | Managed source | Solution |
 |---|---|---|---|
 | CoE | `solution/src/` | `solution/managed/src/` | `PPCoECodeApp` |
 | CostControls | `solution/cost-controls/src/` | `solution/cost-controls/managed/src/` | `CostControlsCodeApp` |
+
+The independent [Maker Attestation backbone](maker-attestation/README.md) lives
+under `solution/maker-attestation/src/`. It contains two custom Dataverse tables,
+query-provenance storage, signed table validation and supplemental
+security roles. The [maker/admin CMR app](../Maker-Attestation-CMR/README.md) is a
+separate native deployment that consumes this backend. Neither is a third Code
+App. Both remain outside `code-apps.json` and the existing Code App
+deployment/release paths. CoE's campaign integration registers the attestation
+tables as Dataverse dependencies. Import the backend before upgrading that CoE
+version or binding/deploying its CMR
+consumer; a solution import does not deploy or share that CMR app.
 
 CoE retains inventory, governance, its existing Graph enrichment, and Admins V2
 Power Platform credit reporting/consumption dashboards. CostControls owns the

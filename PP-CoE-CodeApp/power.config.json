@@ -155,6 +155,22 @@
         "savedconfigurations": {
           "entitySetName": "msftcsa_savedconfigurations",
           "logicalName": "msftcsa_savedconfiguration"
+        },
+        "attestationcampaigns": {
+          "entitySetName": "msftcsa_attestationcampaigns",
+          "logicalName": "msftcsa_attestationcampaign"
+        },
+        "attestationitems": {
+          "entitySetName": "msftcsa_attestationitems",
+          "logicalName": "msftcsa_attestationitem"
+        },
+        "users": {
+          "entitySetName": "systemusers",
+          "logicalName": "systemuser"
+        },
+        "teams": {
+          "entitySetName": "teams",
+          "logicalName": "team"
         }
       },
       "environmentVariableName": ""

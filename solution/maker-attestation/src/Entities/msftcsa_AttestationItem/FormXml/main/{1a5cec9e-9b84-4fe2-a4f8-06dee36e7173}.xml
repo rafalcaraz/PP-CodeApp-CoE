@@ -1,0 +1,159 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<forms xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <systemform>
+    <formid>{1a5cec9e-9b84-4fe2-a4f8-06dee36e7173}</formid>
+    <IntroducedVersion>1.0</IntroducedVersion>
+    <FormPresentation>1</FormPresentation>
+    <FormActivationState>1</FormActivationState>
+    <form>
+      <tabs>
+        <tab verticallayout="true" id="{5cb5865f-e193-49e6-9657-c2b8f5acc2c4}" IsUserDefined="1">
+          <labels>
+            <label description="General" languagecode="1033" />
+          </labels>
+          <columns>
+            <column width="100%">
+              <sections>
+                <section showlabel="false" showbar="false" IsUserDefined="0" id="{f053cf8e-977f-4a24-b61c-ead30425d16c}">
+                  <labels>
+                    <label description="General" languagecode="1033" />
+                  </labels>
+                  <rows>
+                    <row>
+                      <cell id="{f9d7ae88-6895-41cf-9a8b-6b7fd2632a9b}">
+                        <labels>
+                          <label description="Name" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_name" classid="{4273EDBD-AC1D-40d3-9FB2-095C621B552D}" datafieldname="msftcsa_name" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{b05e2c87-40bc-409b-ba86-64e89cf0e93b}">
+                        <labels>
+                          <label description="Owner" languagecode="1033" />
+                        </labels>
+                        <control id="ownerid" classid="{270BD3DB-D9AF-4782-9025-509E298DEC0A}" datafieldname="ownerid" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{0c30d6ec-fb19-4bbc-8d12-b0f433825845}">
+                        <labels>
+                          <label description="Stable assignment key" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_assignmentkey" classid="{4273edbd-ac1d-40d3-9fb2-095c621b552d}" datafieldname="msftcsa_assignmentkey" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{4b1b1da0-136d-4409-840c-7aef4f0b7880}">
+                        <labels>
+                          <label description="Response cycle" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_cycle" classid="{c6d124ca-7eda-4a60-aea9-7fb8d318b68f}" datafieldname="msftcsa_cycle" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{20cdd448-9541-4733-a0b1-fb775ef1a57c}">
+                        <labels>
+                          <label description="Current response cycle" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_iscurrent" classid="{67fac785-cd58-4f9f-abb3-4b7ddc6ed5ed}" datafieldname="msftcsa_iscurrent" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{6840da31-a448-4813-8382-e30a89cee3ca}">
+                        <labels>
+                          <label description="Resource environment key" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_environmentkey" classid="{4273edbd-ac1d-40d3-9fb2-095c621b552d}" datafieldname="msftcsa_environmentkey" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{6db7b84a-8fc3-4a95-8846-a52051886a5d}">
+                        <labels>
+                          <label description="Resource environment" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_environmentname" classid="{4273edbd-ac1d-40d3-9fb2-095c621b552d}" datafieldname="msftcsa_environmentname" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{cfd70b8c-493e-4359-957b-97d5edfa99db}">
+                        <labels>
+                          <label description="Resource type" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_resourcetype" classid="{4273edbd-ac1d-40d3-9fb2-095c621b552d}" datafieldname="msftcsa_resourcetype" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{4e596b7f-be8c-4393-909e-08d5ad9c97c1}">
+                        <labels>
+                          <label description="Source resource identifier" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_resourceidentifier" classid="{4273edbd-ac1d-40d3-9fb2-095c621b552d}" datafieldname="msftcsa_resourceidentifier" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{fdd200c1-025b-4d7f-9479-9368fb2ea9ba}">
+                        <labels>
+                          <label description="Resource name" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_resourcename" classid="{4273edbd-ac1d-40d3-9fb2-095c621b552d}" datafieldname="msftcsa_resourcename" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{6895005b-7bfa-4e5c-b2a3-20e9b2c1417f}">
+                        <labels>
+                          <label description="Responsible Entra object key" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_responsibleobjectkey" classid="{4273edbd-ac1d-40d3-9fb2-095c621b552d}" datafieldname="msftcsa_responsibleobjectkey" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{75a4f1d8-39e1-42b9-ae27-d2fb387625a0}">
+                        <labels>
+                          <label description="Decision" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_decision" classid="{3ef39988-22bb-4f0b-bbbe-64b5a3748aee}" datafieldname="msftcsa_decision" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{4534f38d-4e0a-419a-90b5-b86ace5cfb0c}">
+                        <labels>
+                          <label description="Response comments" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_comment" classid="{e0dece4b-6fc8-4a8f-a065-082708572369}" datafieldname="msftcsa_comment" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{769d7b0a-4e46-4baf-9de2-3b04635c2a04}">
+                        <labels>
+                          <label description="Submission request key" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_submissionkey" classid="{4273edbd-ac1d-40d3-9fb2-095c621b552d}" datafieldname="msftcsa_submissionkey" />
+                      </cell>
+                    </row>
+                    <row>
+                      <cell id="{9338d0f6-e8fc-48b0-a3f9-22347f134a51}">
+                        <labels>
+                          <label description="Submitted on" languagecode="1033" />
+                        </labels>
+                        <control id="msftcsa_submittedon" classid="{5b773807-9fb2-42db-97c3-7a91eff8adff}" datafieldname="msftcsa_submittedon" />
+                      </cell>
+                    </row>
+                  </rows>
+                </section>
+              </sections>
+            </column>
+          </columns>
+        </tab>
+      </tabs>
+    </form>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>1</CanBeDeleted>
+    <LocalizedNames>
+      <LocalizedName description="Information" languagecode="1033" />
+    </LocalizedNames>
+    <Descriptions>
+      <Description description="A form for this entity." languagecode="1033" />
+    </Descriptions>
+  </systemform>
+</forms>

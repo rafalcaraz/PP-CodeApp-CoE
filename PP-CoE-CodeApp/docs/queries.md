@@ -171,6 +171,29 @@ saved as defaults.
 Inventory is not usage telemetry. The disabled Future actions area performs no
 sharing, reassignment, deletion, quarantine or blocking.
 
+### Durable maker attestations
+
+**Create attestation** is separate from simulated outreach. It requires a
+complete, current Basic canonical result and archives the query as executed,
+its scope and capture time. Assignments use resolved current owners only, never
+creators or email fallbacks. Excluded owners are shown and require explicit
+subset acknowledgement before creation. No email or resource change is made.
+
+The optional **Attestations** page tracks current responses and prior cycles,
+with explicit reopen and close confirmations. Install the independent
+MakerAttestation backend in the CoE app's existing Dataverse environment; this
+feature does not add a mandatory connector or silently use another organization.
+The separate [CMR maker app](../../Maker-Attestation-CMR/README.md) provides both
+personal reviews and a server-authorized administrator experience.
+
+Both apps use ordinary Dataverse row reads, creates and updates, not a custom
+attestation operation. Makers can update their current response while its campaign
+is Active. Closed campaigns and previous cycles remain read-only.
+The Code App registers Campaign, Item, system-user and team tables in its normal
+Dataverse configuration. Install MakerAttestation before deploying this CoE
+version. Safe campaign title/instructions/phase
+are copied onto assignments; makers do not receive access to the original query.
+
 ## Managed Apps Estate dashboard
 
 Create **Managed Apps Estate** from the dashboard templates. Its Overview,
