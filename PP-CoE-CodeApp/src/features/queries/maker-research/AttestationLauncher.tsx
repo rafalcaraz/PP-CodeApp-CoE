@@ -13,12 +13,15 @@ import { resolveMakerIds, type IdentityOutcome } from "./discovery";
 import { attestationCandidates, createResearchAttestation, type AttestationSnapshot } from "./attestation";
 import { makerContacts, makerRecipients, recipientEmailsText, recipientTableText, type MakerContact } from "../../../data/attestationOutreach";
 import { spreadsheetText } from "../../../utils/csv";
+import { attestationCreationFailure } from "./attestationErrors";
 
 const useStyles = makeStyles({
   body: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL, minWidth: 0 },
   surface: { width: "min(960px, calc(100vw - 32px))", maxWidth: "960px" },
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: tokens.spacingHorizontalM },
   fields: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
+  failure: { minWidth: 0, flexShrink: 0, overflowWrap: "anywhere" },
+  technical: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "240px", overflowY: "auto", margin: 0 },
 });
 const errorText = (error: unknown) => error instanceof Error ? error.message :
   error && typeof error === "object" && "message" in error ? String(error.message) : "Attestation creation failed.";
@@ -35,6 +38,7 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
   const [creating, setCreating] = useState(false);
   const [seed, setSeed] = useState<CampaignSeed>();
   const [error, setError] = useState("");
+  const [errorDetails, setErrorDetails] = useState("");
   const [progress, setProgress] = useState("");
   const [campaignId, setCampaignId] = useState("");
   const [copyError, setCopyError] = useState(""), [handoffNotice, setHandoffNotice] = useState("");
@@ -68,7 +72,7 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
     if (disabled || busy.current) return;
     const version = ++generation.current;
     setOpen(true); setResolving(true); setResults(new Map()); setSeed(undefined);
-    setError(""); setProgress(""); setCampaignId(""); setAcceptedExclusions(false);
+    setError(""); setErrorDetails(""); setProgress(""); setCampaignId(""); setAcceptedExclusions(false);
     setCopyError(""); setHandoffNotice("");
     try {
       await resolveMakerIds(snapshot.resources.map((resource) => normalizeGuid(resource.ownerId)).filter((id) => GUID.test(id)),
@@ -98,7 +102,7 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
   async function create() {
     if (busy.current || resolving || disabled || !title.trim() || !candidates.eligible.length ||
       (candidates.excluded.length > 0 && !acceptedExclusions)) return;
-    busy.current = true; setCreating(true); setError("");
+    busy.current = true; setCreating(true); setError(""); setErrorDetails("");
     try {
       const request = seed ?? createResearchAttestation(snapshot, candidates.eligible, {
         requestId: crypto.randomUUID(), tenantId: await attestationTenantId(), title, instructions, description, targetDate: targetDate || null,
@@ -109,7 +113,13 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
       });
       if (alive.current) { setCampaignId(receipt.campaignId); setProgress("Campaign activated. No email was sent."); }
     } catch (error) {
-      if (alive.current) setError(`${errorText(error)} Retry keeps the same request. A preparing campaign may already exist; inspect Attestations before starting another.`);
+      if (alive.current) {
+        const failure = attestationCreationFailure(error, (id) => {
+          const owner = results.get(id);
+          return owner?.status === "found" ? owner.user.displayName : undefined;
+        });
+        setError(failure.message); setErrorDetails(failure.details);
+      }
     } finally {
       busy.current = false;
       if (alive.current) setCreating(false);
@@ -124,7 +134,10 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
         <DialogContent className={styles.body}>
           <Text>This creates durable campaign and assignment records, not simulated outreach. No email is sent and no resource is changed.</Text>
           <Text>Only the selected matching resources and their resolved current owners are included. Creators are never substituted. The original query and executed environment scope are archived on the campaign.</Text>
-          {error && <ErrorPane title="Campaign not confirmed" message={error} />}
+          {error && <div className={styles.failure}>
+            <ErrorPane title="Campaign not confirmed" message={error} />
+            {errorDetails && <details><summary>Technical details</summary><pre className={styles.technical}>{errorDetails}</pre></details>}
+          </div>}
           {resolving ? <Spinner size="small" label="Checking the current owners in this snapshot" /> : <>
             <Text weight="semibold">{candidates.eligible.length} eligible resource assignments to {owners.size} current owners; {candidates.excluded.length} excluded.</Text>
             <Text>Owners still need an enabled Dataverse user, maker permissions and app access. The app resolves ownership and verifies staged rows before activation; directory resolution alone does not grant access.</Text>

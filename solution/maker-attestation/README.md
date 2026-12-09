@@ -61,6 +61,16 @@ app-reported response/observation metadata is not equivalent to those audit fiel
 The clients do not write the SubmittedBy lookup when makers save, so ordinary
 responses do not require new Append/AppendTo grants.
 
+An administrator recovering a Preparing campaign can use **Resume from captured
+request** in its CoE workspace. Load the original captured JSON, review its
+request/resource/maker counts, then explicitly confirm. Loading alone is
+read-only. Recovery requires the same existing Preparing parent, rechecks its
+header and staged rows, and uses the original request/assignment keys. It never
+creates a replacement parent or reruns inventory. If the original resource
+snapshot was not captured, an archived query alone cannot establish that exact
+selection; do not silently substitute current query results. Keep captured
+files private because they contain tenant identities and query context.
+
 ## Storage contract
 
 Campaign request keys and Item `(campaign, assignmentkey, cycle)` are native

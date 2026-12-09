@@ -180,6 +180,16 @@ After committing a meaningful chunk of work (a feature, a phase of tests, a refa
 
 ### Publishing and releases: mandatory safety rules
 
+**Complete-set deployment:** within the user's explicitly authorized scope,
+bringing a destination current means matching **published CoE**, attestation
+backend/schema and native CMR consumers. Local Play is development, never
+published deployment acceptance. If any required consumer remains old or its
+publication is not authorized, report the destination as incomplete and obtain
+the missing approval; do not silently substitute Local Play. Record each
+installed version/deployed revision and verify the actual published runtime.
+A GitHub merge or release does not update a tenant. Do not republish a component
+whose existing deployment is already verified compatible.
+
 Read `solution/README.md` before publishing, packaging, exporting for another
 tenant, or changing connection registration. Local worktrees isolate files,
 **not** the cloud app: sessions using the same app ID update the same source

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attestationContinuation, createAttestationRowsClient, responseCounts } from "./crud.ts";
+import { AttestationOwnerAccessError, attestationContinuation, createAttestationRowsClient, responseCounts } from "./crud.ts";
 import type { AttestationRows } from "./crud.ts";
 import type { CampaignSeed } from "./index.ts";
 
@@ -183,6 +183,107 @@ test("extracts the observed connector wrapper without decoding the opaque cookie
     [`https://example.crm.dynamics.com/api/data/v9.2/${table}?$skiptoken=one&$skiptoken=two`, table, {}],
     [`https://example.crm.dynamics.com/api/data/v9.2/${table}?$skiptoken=`, table, {}],
   ] as const) assert.throws(() => attestationContinuation(link, expectedTable, options), /unsupported continuation/);
+});
+
+function multiCreationFixture() {
+  const secondOwner = "55555555-5555-4555-8555-555555555555", secondUser = "66666666-6666-4666-8666-666666666666";
+  const seed: CampaignSeed = {
+    schemaVersion: 1, requestId: campaignId, tenantId: userId, title: "Several maker reviews", instructions: "Review these.",
+    capturedAt: "2026-01-01T10:00:00.000Z", scope: { kind: "all" }, selection: "all-matching", inventoryComplete: true,
+    resources: [objectId, secondOwner, objectId].map((ownerId, index) => ({
+      id: `example-${index}`, name: `Example ${index}`, type: "microsoft.powerapps/canvasapps",
+      environmentId: campaignId, environmentName: "Example environment", ownerId,
+    })),
+  };
+  let campaign: Record<string, unknown> | undefined;
+  const assignments: Record<string, unknown>[] = [], ownerReads: string[] = [], creates: string[] = [];
+  let failAt = -1, failure: unknown;
+  const store: AttestationRows = {
+    async list(table, options) {
+      if (table === "systemusers") {
+        const ownerLookup = options.filter?.startsWith("azureactivedirectoryobjectid eq ");
+        const owner = options.filter?.endsWith(secondOwner) ? secondOwner : objectId;
+        if (ownerLookup) ownerReads.push(owner);
+        return { rows: [{ systemuserid: owner === secondOwner ? secondUser : userId,
+          azureactivedirectoryobjectid: owner, fullname: "Example maker", isdisabled: false, accessmode: 0,
+          systemuserroles_association: [{ name: "Maker Attestation Administrator" }] }] };
+      }
+      return { rows: table === "teams" ? [] : table === "msftcsa_attestationcampaigns" ? campaign ? [campaign] : [] : assignments };
+    },
+    async get(table, id) {
+      return table === "msftcsa_attestationcampaigns" ? campaign! : assignments.find((row) => row.msftcsa_attestationitemid === id)!;
+    },
+    async create(table, row) {
+      if (table === "msftcsa_attestationcampaigns") { campaign = { ...row }; return; }
+      if (assignments.length === failAt) { failAt = -1; throw failure; }
+      creates.push(String(row.msftcsa_resourceidentifier));
+      assignments.push({ ...current(), ...row, _msftcsa_campaign_value: campaignId });
+    },
+    async update(table, id, changes) {
+      Object.assign(table === "msftcsa_attestationcampaigns" ? campaign! :
+        assignments.find((row) => row.msftcsa_attestationitemid === id)!, changes);
+    },
+  };
+  return { seed, assignments, ownerReads, creates, store, client: createAttestationRowsClient(store),
+    fail(index: number, error: unknown) { failAt = index; failure = error; },
+    parent: () => campaign, secondOwner, secondUser };
+}
+test("one request stages all resources across multiple makers before verifying the complete population", async () => {
+  const data = multiCreationFixture(), progress: number[] = [];
+  assert.deepEqual(await data.client.create(data.seed, (done) => progress.push(done)), { campaignId, phase: "active" });
+  assert.equal(data.assignments.length, 3);
+  assert.deepEqual(data.creates, ["example-0", "example-1", "example-2"]);
+  assert.deepEqual(data.ownerReads, [objectId, data.secondOwner]);
+  assert.deepEqual(progress, [1, 2, 3]);
+  assert.ok(data.assignments.every((row) => row.msftcsa_campaignphase === 937670001));
+});
+test("a multi-maker partial staging failure resumes the same request without duplicating earlier rows", async () => {
+  const data = multiCreationFixture();
+  data.fail(1, new Error("Synthetic second assignment failure"));
+  await assert.rejects(() => data.client.create(data.seed), /second assignment failure/);
+  assert.equal(data.parent()!.msftcsa_phase, 937670000);
+  assert.equal(data.assignments.length, 1);
+  assert.deepEqual(await data.client.create(JSON.parse(JSON.stringify(data.seed)), undefined, { resumeOnly: true }),
+    { campaignId, phase: "active" });
+  assert.equal(data.parent()!.msftcsa_attestationcampaignid, campaignId);
+  assert.deepEqual(data.creates, ["example-0", "example-1", "example-2"]);
+});
+test("captured recovery never creates a missing parent or writes into an already active campaign", async () => {
+  const data = multiCreationFixture();
+  await assert.rejects(() => data.client.create(data.seed, undefined, { resumeOnly: true }), /no longer exists/);
+  assert.equal(data.parent(), undefined); assert.equal(data.assignments.length, 0);
+  await data.client.create(data.seed);
+  const before = JSON.stringify(data.assignments);
+  await assert.rejects(() => data.client.create(data.seed, undefined, { resumeOnly: true }), /remain Preparing/);
+  assert.equal(JSON.stringify(data.assignments), before);
+});
+test("all distinct owners need an enabled Dataverse user before a new preparing header is created", async () => {
+  const data = multiCreationFixture(), list = data.store.list;
+  data.store.list = async (table, options) => {
+    const result = await list(table, options);
+    return table === "systemusers" && options.filter?.endsWith(data.secondOwner) ?
+      { rows: result.rows.map((row) => ({ ...row, isdisabled: true })) } : result;
+  };
+  await assert.rejects(() => data.client.create(data.seed), /enabled interactive Dataverse user/);
+  assert.equal(data.parent(), undefined);
+  assert.equal(data.assignments.length, 0);
+});
+test("native owner privilege failures retain actionable owner/request/progress without pretending permission was granted", async () => {
+  const data = multiCreationFixture();
+  const details = JSON.stringify({ error: { code: "0x80042f09", message: "Read Privilege Check For Owner failed." } });
+  data.fail(1, new Error(details));
+  await assert.rejects(() => data.client.create(data.seed), (error) => {
+    assert.ok(error instanceof AttestationOwnerAccessError);
+    assert.equal(error.ownerObjectId, data.secondOwner);
+    assert.equal(error.ownerUserId, data.secondUser);
+    assert.equal(error.campaignId, campaignId);
+    assert.equal(error.acknowledged, 1); assert.equal(error.total, 3);
+    assert.equal(error.technicalDetails, details);
+    assert.ok(!error.message.includes(details));
+    return true;
+  });
+  assert.equal(data.parent()!.msftcsa_phase, 937670000);
+  assert.equal(data.assignments.length, 1);
 });
 
 test("drains 200/200/143 rows without changing the table/filter scope", async () => {
