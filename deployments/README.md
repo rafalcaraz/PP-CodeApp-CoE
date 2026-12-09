@@ -42,6 +42,24 @@ checks. Do not create an empty Dataverse solution for a standalone CMR.
 
 ## Destination isolation and preflight
 
+### Complete matching set
+
+A request to bring a destination current is complete only when its required
+backend/schema, **published CoE campaign writer** and native CMR app are
+compatible. Local Play, a passing build, a merged PR or a GitHub release is not
+proof that the published CoE was updated. Check every required unit, including
+the authoring environment's published app when that is the requested destination.
+If authorization covers only part of the set, stop at that boundary, identify
+the outdated published unit and obtain the missing approval before claiming
+completion. Never hide the gap behind a Local Play instruction.
+
+Retain installed solution versions, frontend source/deployment revisions,
+destination binding checks and real published-runtime acceptance for the whole
+set. Schema compatibility can be established from the installed fields and
+contract even when an authoring solution's version label differs from a
+deployment-only validation stamp. Do not republish already compatible components
+or an unrelated application merely to make version labels look alike.
+
 Use an isolated deployment workspace per destination, preserving the app and
 relative `packages/` layout. Restore dependencies from committed lockfiles.
 Do not swap the development checkout's `ms.config.json` back and forth between
