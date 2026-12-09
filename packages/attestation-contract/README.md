@@ -17,6 +17,18 @@ responses, closes campaigns, creates subsequent cycles, records read-only
 inventory observations and requests parent deletion. Every write is followed by
 an exact readback where applicable; lifecycle partial failures remain explicit.
 Alternate keys prevent duplicate campaign requests and assignment cycles.
+Creation resolves each distinct owner to an enabled interactive Dataverse user
+before adding a new Preparing header, stages all selected resources, then
+verifies the complete population before activation. Native owner-privilege
+failures retain the owner/request/acknowledged count for actionable recovery;
+the apps do not grant roles or skip unprovisioned owners. Retry the original
+frozen request after correcting its prerequisites, not a new campaign.
+For explicitly captured recovery, `create(seed, progress, { resumeOnly: true })`
+requires that exact parent to exist and remain Preparing. A missing or Active
+parent causes an explicit error without creating another parent or changing
+assignments. Selecting a captured file in CoE only previews it; writes require
+a separate confirmation. The saved request is validated, not reconstructed by
+rerunning its archived query.
 
 Campaign descriptions remain administrator-only; existing instructions stay
 the maker message. Optional DateOnly target dates are validated and copied to

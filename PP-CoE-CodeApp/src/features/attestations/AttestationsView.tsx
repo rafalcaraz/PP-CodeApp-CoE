@@ -15,6 +15,7 @@ import { ErrorPane, LoadingPane } from "../../components/Status";
 import { attestation, checkRetirementInventory, friendlyResourceType, loadCampaignRetirements } from "./data";
 import { campaignBackendUpgrade } from "./backendCompatibility";
 import { CampaignOutreach } from "./CampaignOutreach";
+import { CampaignResume } from "./CampaignResume";
 
 const labels = { keep: "Keep", retire: "Retire", "not-mine": "Not mine", pending: "Pending" } as const;
 const message = (error: unknown) => error instanceof Error ? error.message :
@@ -378,6 +379,10 @@ export function AttestationsView() {
             if (data.value === "overview" || data.value === "makers" || data.value === "resources" || data.value === "history") showTab(data.value);
           }}><Tab value="overview">Overview</Tab><Tab value="makers">Makers</Tab><Tab value="resources">Resources</Tab><Tab value="history">History</Tab></TabList>
           {tab === "overview" && <section className={styles.section} aria-label="Campaign overview">
+            <CampaignResume key={selected.campaignId} campaign={selected} disabled={!admin || !schemaReady || disabled}
+              onBusyChange={setWriting} onResumed={() => {
+                setNotice("Original campaign resumed and activation verified. No email was sent."); refresh();
+              }} />
             {countsReady && <><Completion groups={campaignGroups} campaign={selected} />
               <Text>Campaign-wide totals as of {loadedAt}. {new Set(campaignGroups.map((g) => g.ownerId)).size} captured responsible identities.</Text>
               <Text>Not mine is answered, not ownership resolved. Retire is answered, not deleted. Maker completion means every current assignment has a response.</Text>

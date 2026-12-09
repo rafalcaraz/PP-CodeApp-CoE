@@ -23,6 +23,33 @@ export interface BulkReviewResult {
 }
 export interface BulkReviewProgress { processed: number; total: number; saved: number }
 export const ATTESTATION_BATCH_SIZE = 50;
+export class AttestationOwnerAccessError extends Error {
+  readonly campaignId: string;
+  readonly ownerObjectId: string;
+  readonly ownerUserId: string;
+  readonly acknowledged: number;
+  readonly total: number;
+  readonly technicalDetails: string;
+  constructor(context: { campaignId: string; ownerObjectId: string; ownerUserId: string; acknowledged: number; total: number }, details: string) {
+    super("The intended owner needs Dataverse maker permissions before assignment.");
+    this.name = "AttestationOwnerAccessError";
+    this.campaignId = context.campaignId;
+    this.ownerObjectId = context.ownerObjectId;
+    this.ownerUserId = context.ownerUserId;
+    this.acknowledged = context.acknowledged;
+    this.total = context.total;
+    this.technicalDetails = details;
+  }
+}
+function ownerPrivilegeFailure(error: unknown, depth = 0): boolean {
+  if (depth > 4) return false;
+  if (typeof error === "string") return /\b0x80042f09\b/i.test(error) ||
+    /Read Privilege Check For Owner[\s\S]*prvReadmsftcsa_AttestationItem/i.test(error);
+  if (!error || typeof error !== "object") return false;
+  return ("code" in error && String(error.code).toLowerCase() === "0x80042f09") ||
+    ("message" in error && ownerPrivilegeFailure(error.message, depth + 1)) ||
+    ("error" in error && ownerPrivilegeFailure(error.error, depth + 1));
+}
 export interface AttestationRows {
   list(table: string, options: AttestationListOptions): Promise<{ rows: Row[]; nextPage?: string }>;
   get(table: string, id: string): Promise<Row>;
@@ -430,12 +457,15 @@ export function createAttestationRowsClient(store: AttestationRows) {
         (campaignId ? ` and _msftcsa_campaign_value eq ${id(campaignId)}` : "");
       return (await all(items, filter)).map(item);
     },
-    async create(value: CampaignSeed, progress?: (staged: number, total: number) => void) {
+    async create(value: CampaignSeed, progress?: (staged: number, total: number) => void, options?: { resumeOnly?: boolean }) {
       const seed = parseCampaignSeed(value);
       await checkSchema();
       await administrator();
       let campaignId = seed.requestId;
       const existing = await all(campaigns, `msftcsa_requestkey eq '${campaignId}'`);
+      if (options?.resumeOnly && !existing.length) {
+        throw new Error("The captured Preparing campaign no longer exists. No new campaign was created.");
+      }
       const header: Row = {
         msftcsa_name: seed.title, msftcsa_instructions: seed.instructions, msftcsa_requestkey: campaignId,
         msftcsa_description: seed.description ?? null, msftcsa_targetdate: targetDateValue(seed.targetDate),
@@ -451,9 +481,17 @@ export function createAttestationRowsClient(store: AttestationRows) {
         }
         campaignId = id(existing[0].msftcsa_attestationcampaignid);
         const current = phase(existing[0].msftcsa_phase);
+        if (options?.resumeOnly && current !== "preparing") {
+          throw new Error("Captured recovery requires the original campaign to remain Preparing. No assignments were changed.");
+        }
         if (current === "active") { await activateAssignments(campaignId); return { campaignId, phase: current }; }
         if (current !== "preparing") throw new Error("This campaign is no longer preparing and cannot accept assignments.");
-      } else {
+      }
+      const ownerUsers = new Map<string, string>();
+      for (const ownerId of new Set(seed.resources.map((resource) => resource.ownerId))) {
+        ownerUsers.set(ownerId, await responsibleUser(ownerId));
+      }
+      if (!existing.length) {
         await store.create(campaigns, { ...header, msftcsa_attestationcampaignid: campaignId,
           msftcsa_capturedon: seed.capturedAt, msftcsa_phase: firstOption });
       }
@@ -463,7 +501,7 @@ export function createAttestationRowsClient(store: AttestationRows) {
           row.environmentId === resource.environmentId && row.ownerId === resource.ownerId))) {
         throw new Error("The preparing campaign contains assignments outside this creation request. Inspect it before retrying.");
       }
-      let completed = 0;
+      let completed = 0, acknowledged = staged.length;
       for (const resource of seed.resources) {
         const previous = staged.find((row) => row.cycle === 1 && row.resourceId === resource.id &&
           row.resourceType === resource.type && row.environmentId === resource.environmentId && row.ownerId === resource.ownerId);
@@ -471,8 +509,9 @@ export function createAttestationRowsClient(store: AttestationRows) {
           throw new Error("An existing assignment has a different resource snapshot.");
         }
         if (!previous) {
-          const owner = await responsibleUser(resource.ownerId);
-          await store.create(items, {
+          const owner = ownerUsers.get(resource.ownerId);
+          if (!owner) throw new Error("The captured owner was not resolved before campaign staging.");
+          const assignment = {
             msftcsa_attestationitemid: crypto.randomUUID(), "msftcsa_Campaign@odata.bind": `/${campaigns}(${campaignId})`,
             msftcsa_name: resource.name.slice(0, 200), msftcsa_resourceidentifier: resource.id,
             msftcsa_resourcetype: resource.type, msftcsa_resourcename: resource.name,
@@ -483,13 +522,21 @@ export function createAttestationRowsClient(store: AttestationRows) {
             msftcsa_campaigntitle: seed.title, msftcsa_campaigninstructions: seed.instructions,
             msftcsa_campaigntargetdate: targetDateValue(seed.targetDate),
             msftcsa_campaignphase: firstOption,
-          });
-        }
-        const population = await track(campaignId);
-        if (population.length !== seed.resources.length || population.some((row) => row.cycle !== 1 || !row.isCurrent || row.choice)) {
-          throw new Error("Campaign assignments are incomplete. Retry the same creation request before activation.");
+          };
+          try { await store.create(items, assignment); }
+          catch (error) {
+            if (!ownerPrivilegeFailure(error)) throw error;
+            throw new AttestationOwnerAccessError({
+              campaignId, ownerObjectId: resource.ownerId, ownerUserId: owner, acknowledged, total: seed.resources.length,
+            }, errorText(error));
+          }
+          acknowledged++;
         }
         progress?.(++completed, seed.resources.length);
+      }
+      const population = await track(campaignId);
+      if (population.length !== seed.resources.length || population.some((row) => row.cycle !== 1 || !row.isCurrent || row.choice)) {
+        throw new Error("Campaign assignments are incomplete. Retry the same creation request before activation.");
       }
       await store.update(campaigns, campaignId, { msftcsa_phase: firstOption + 1 });
       const saved = await store.get(campaigns, campaignId);
