@@ -279,6 +279,9 @@ npm run push
 
 Or, from the repository root, `npm --prefix PP-CoE-CodeApp run push`.
 This is a deployment command; `npm run dev` still only starts local development.
+When bringing a destination current, verify all required published consumers
+as a [complete matching set](../deployments/README.md#complete-matching-set).
+Local Play must never be reported as acceptance of an outdated published CoE.
 The source environment and existing app come from **this checkout's**
 `power.config.json`. Review the displayed target and type `yes` to publish.
 There is no environment override or app-creation fallback.
