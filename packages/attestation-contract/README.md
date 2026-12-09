@@ -1,73 +1,77 @@
 # Attestation contract
 
-Portable, versioned data contracts for the Dataverse/CMR attestation
-app and independent SharePoint canvas alternative. This package has no runtime
-connector, authentication or tenant dependency.
+Shared data validation and ordinary Dataverse CRUD for the CoE and native CMR
+apps. There is no custom API transport, C# backend, workflow, HTTP client,
+authentication layer or tenant binding in this package.
 
-`createAttestationRowsClient` from `@ppcoe/attestation-contract/crud` implements
-the shared campaign and response workflow over ordinary Dataverse row operations.
-The host app supplies its existing delegated connection; this package has no
-HTTP client or custom attestation operation. It does not send email or grant access.
-The separate [Dataverse schema](../../solution/maker-attestation/README.md)
-provides storage and server-side table validation.
+`parseCampaignSeed` validates a completed canonical resource snapshot, explicit
+environment scope, capture time, current-owner assignments and optional exact
+query provenance. Identical resources deduplicate; conflicting snapshots fail.
+`parseCampaignQueryRequest` instead archives an unexecuted request without
+inventing inventory/counts. Neither executes queries or starts automation.
 
-## Contract
+`createAttestationRowsClient` from `@ppcoe/attestation-contract/crud` accepts the
+host's existing Dataverse row adapter. It resolves owners, copies safe campaign
+context, computes assignment keys, creates/activates populations, saves editable
+responses, closes campaigns, creates subsequent cycles, records read-only
+inventory observations and requests parent deletion. Every write is followed by
+an exact readback where applicable; lifecycle partial failures remain explicit.
+Alternate keys prevent duplicate campaign requests and assignment cycles.
 
-`parseCampaignSeed` validates and copies a version-1 campaign, including an
-explicit environment scope, source capture timestamp, resource selection and
-current-owner assignments. It accepts a selected subset only from a source
-marked complete. The marker is provenance supplied by the administrator, not
-proof that a query completed or that the caller has permission.
+Campaign descriptions remain administrator-only; existing instructions stay
+the maker message. Optional DateOnly target dates are validated and copied to
+Items without becoming response cutoffs.
 
-Resources use the same nine inventory resource types as Maker Research. Their
-identity includes tenant, environment, type and resource ID. Identical duplicate
-snapshots collapse; conflicting snapshots fail. Unrecognized fields, including
-raw property bags, contact details and simulated-send receipts, are rejected.
-Text, serialized scope and archive limits match the Dataverse storage limits;
-oversize input is rejected rather than silently truncated.
-Owner GUIDs are not verified directory users: the integration must separately
-resolve eligible contacts and the backend must verify assignment access.
+`submitMany` requires a host `updateBatch` adapter. It validates captured
+selection/ownership/current cycles and ETags, sends up to 50 conditional updates
+per batch and verifies receipts with grouped reads. Retries reuse submission
+identities and reconcile ambiguous results before resending. There is no
+sequential-write fallback. Cancel stops subsequent batches, not in-flight work.
 
-`groupCampaignRecipients` groups the validated current-owner assignments; it
-never substitutes a creator or guesses a recipient from an email address.
+`requestMakerNotification` writes and verifies four ordinary Campaign fields:
+status, request key, request time and a versioned safe recipient snapshot.
+It preserves campaign phase and original query, checks the audience against
+current assignments and retains the same key for retries. It sends no email.
+Authorized external flow authors can use the Campaign ID to read its original
+query/scope and join Items to each recipient; makers do not receive Campaign
+access. See the table guide for the exact columns, JSON example and optional
+flow recipe. This latest-state hook is not an immutable event queue or delivery
+receipt.
 
-`parseQueryProvenance` validates a versioned query archive: the original authored
-definition JSON, bound `QueryResources` clause JSON, initial paging options and
-readable KQL. JSON/text strings are preserved exactly, including whitespace.
-The JSON must be an authored object and a nonempty array of typed clause objects;
-this is an archival shape check, not another query compiler or semantic validator.
-The existing query engine must independently validate any future execution.
-Archive/text limits match the parent table's storage limits, including JSON
-escaping in the serialized archive.
+Native Dataverse roles and ownership enforce record access. Application checks
+of current cycle, campaign phase, response-only fields and actor/time metadata
+are not a replacement for server field enforcement. Direct API callers with
+row Write can bypass app conventions. App timestamps/provenance are not
+tamper-proof native audit records. The shared client intentionally does not write
+the SubmittedBy lookup, avoiding new maker Append/AppendTo requirements.
 
-`parseCampaignSeed` optionally carries this archive with an already-complete
-snapshot; file imports without an originating query remain valid.
-The Maker Research launcher must include the query from the completed
-run, not unsaved editor state. `parseCampaignQueryRequest` instead requires a
-query, explicit tenant/scope and `populationMode: "query-request"`; it rejects
-resource rows, capture timestamps and completeness claims. This is an unexecuted
-request for a future worker, not a populated campaign or proof automation ran.
-Neither parser executes queries, creates children or starts background work.
+`groups(campaignId)` uses native scoped `$apply` aggregation, never response
+history downloads. It binds campaign identity from the validated query scope.
+Omitted nullable choice/state/max-time properties are valid; invalid aggregates,
+limits and repeated pages/groups fail explicitly. A second grouped read for
+revision-matching observations is needed only when there are Retire intentions.
+Unmatched or legacy NULL observations count as Not checked. These separate reads
+are not a transactional snapshot; inconsistent totals require refresh.
 
-`parseAttestationSubmission` validates Keep / Retire / Not mine, an optional-value
-comment string, request/item IDs and a positive response cycle. Actor and server
-timestamp fields cannot be supplied by the caller. Retire is an answer, not an
-instruction to delete or modify the resource.
+`itemPage` keeps current and history reads separate and supports fixed
+campaign/maker/environment/type/response/outcome filters.
+`attestationContinuation` extracts SDK/direct Dataverse/native connector-wrapper
+paging metadata without requesting the returned URL or recursively decoding the
+opaque cookie. It validates expected table/query scope.
 
-The backend must independently authenticate the caller, verify their current
-assignment/cycle, reject closed-campaign updates, and preserve previous-cycle
-history when an administrator reopens an item. Client-side parsing is not an
-authorization boundary.
+`recordObservation` re-reads the response, stores the checked revision separately
+and verifies the exact outcome/revision receipt. `currentRetirementObservation`
+hides stale evidence. No resource is modified. `deleteImpact`, `deleteCampaign`
+and `deletionStatus` use fresh all-cycle checks and one ordinary parent Delete,
+never a child-delete loop or resource deletion. Neither cascade atomicity nor
+physical purge is promised.
 
-Current responses can be updated while the campaign is open. The row client
-creates a Preparing campaign, creates missing assignments, then updates its phase
-to Active. A retry reuses the same campaign request ID rather than duplicating it.
-These are separate normal record requests, not one cross-record transaction.
-The older `/client` entry point remains for legacy API compatibility only.
+See the [table and upgrade guide](../../solution/maker-attestation/README.md)
+for the two-table storage, native permissions and data-preserving migration.
 
 ## Local checks
 
-With Node.js 24.11 or later, from this directory:
+With Node.js 24.11 or later:
 
 ```powershell
 npm ci
@@ -75,6 +79,5 @@ npm test
 npm run typecheck
 ```
 
-Tests use synthetic data only. No cloud sign-in is needed. Destination settings,
-connections, exports and real maker/resource data must remain outside source
-control.
+Tests use synthetic data only. Private settings, backups and live data must
+remain outside source control.

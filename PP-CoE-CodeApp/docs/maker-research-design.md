@@ -22,11 +22,16 @@ Maker Research combines three related jobs:
 3. Prepare a manual maker follow-up with readable resource tables and a full
    CSV export.
 
-The feature is read-only. It does not send email, attach files, infer active
+Inventory investigation is read-only. It does not send email, attach files, infer active
 usage, or share, transfer, delete, quarantine or block resources. Disabled
 future-action controls are placeholders, not hidden implementations.
 Query-first and regular maker owner outreach can record **simulated** sends in page memory.
 Those markers are not messages, delivery receipts or durable audit history.
+The separate durable-attestation action writes Campaign/Item records from an
+explicit completed snapshot. Its contact handoff does not send mail; the CoE
+campaign workspace can record an explicit notification request for optional
+administrator-owned automation. That request is not a simulated send or a
+delivery receipt. See the [attestation table guide](../../solution/maker-attestation/README.md#maker-outreach-and-user-owned-flows).
 
 ## Architectural decisions
 

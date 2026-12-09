@@ -11,6 +11,11 @@
 type Primitive = string | number | boolean | null | undefined;
 type Json = Primitive | Json[] | { [k: string]: Json };
 
+export function spreadsheetText(value: string) {
+  const first = Array.from(value).find((character) => character.charCodeAt(0) > 32 && character.trim() !== "");
+  return (first && "=+-@".includes(first)) || ["\t", "\r", "\n"].includes(value[0]) ? `'${value}` : value;
+}
+
 interface FlattenOpts {
   /** Max recursion depth into nested objects. Default 5. */
   maxDepth?: number;

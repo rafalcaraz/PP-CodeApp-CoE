@@ -1,4 +1,5 @@
 import type { AttestationSubmission } from "@ppcoe/attestation-contract";
+import type { BulkReviewEntry, BulkReviewProgress } from "@ppcoe/attestation-contract/crud";
 import { getUser } from "@microsoft/managed-apps/auth";
 import { attestation } from "../../shared/attestation";
 
@@ -19,6 +20,7 @@ async function signedInIdentity() {
 
 export async function loadReviews(campaignId?: string) {
   const identity = await signedInIdentity();
+  await attestation.checkSchema(identity.canAdminister);
   const items = await attestation.mine(campaignId);
   if (items.some((item) => item.ownerId !== identity.objectId)) {
     throw new Error("The service returned assignments that do not match your signed-in account. No reviews are shown; contact your administrator.");
@@ -54,4 +56,11 @@ export async function closeCampaign(campaignId: string) {
 export async function submitReview(submission: AttestationSubmission) {
   await signedInIdentity();
   return attestation.submit(submission);
+}
+
+export async function submitReviews(entries: BulkReviewEntry[], options: {
+  signal?: AbortSignal; onProgress?: (progress: BulkReviewProgress) => void;
+} = {}) {
+  await signedInIdentity();
+  return attestation.submitMany(entries, options);
 }

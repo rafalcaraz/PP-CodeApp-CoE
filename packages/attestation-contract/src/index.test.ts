@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   AttestationContractError, attestationResourceKey, groupCampaignRecipients,
   parseAttestationSubmission, parseCampaignSeed, parseCampaignQueryRequest, parseQueryProvenance,
+  campaignTargetDateStatus, parseCampaignTargetDate,
 } from "./index.ts";
 import type { CampaignSeed, QueryProvenance } from "./index.ts";
 
@@ -37,6 +38,29 @@ function query(): QueryProvenance {
     kql: 'Resources\n| where type == "microsoft.powerapps/canvasapps"\n',
   };
 }
+
+test("campaign descriptions stay distinct from maker messages and target dates are optional calendar guidance", () => {
+  const parsed = parseCampaignSeed({ ...campaign(), description: "Admin technical rationale",
+    instructions: "Maker purpose and request", targetDate: "2026-01-01" });
+  assert.equal(parsed.description, "Admin technical rationale");
+  assert.equal(parsed.instructions, "Maker purpose and request");
+  assert.equal(parsed.targetDate, "2026-01-01");
+  assert.equal(Object.hasOwn(parseCampaignSeed(campaign()), "targetDate"), false);
+  assert.equal(parseCampaignTargetDate(""), null);
+  assert.equal(parseCampaignTargetDate("2028-02-29"), "2028-02-29");
+  for (const date of ["2027-02-29", "2026-04-31", "2026-1-2", "2026-12-01T00:00:00Z", "0000-01-01"]) {
+    assert.throws(() => parseCampaignSeed({ ...campaign(), targetDate: date }), /targetDate/);
+  }
+});
+
+test("target status distinguishes past/today/next-seven-days without imposing a response cutoff", () => {
+  const now = new Date(2026, 11, 8, 23, 30);
+  assert.equal(campaignTargetDateStatus(null, now), "no-date");
+  assert.equal(campaignTargetDateStatus("2026-12-07", now), "overdue");
+  assert.equal(campaignTargetDateStatus("2026-12-08", now), "today");
+  assert.equal(campaignTargetDateStatus("2026-12-15", now), "due-soon");
+  assert.equal(campaignTargetDateStatus("2026-12-16", now), "upcoming");
+});
 
 test("archives exact authored JSON, bound clauses and readable query without mutating them", () => {
   const input = { ...campaign(), query: query() };

@@ -28,7 +28,8 @@ change and explicit destination authorization.
 - `<Name>-CMR/`: native frontend, generated clients, dependency lockfile, tests
   and app-specific setup/acceptance documentation.
 - `solution/<backend>/src/`: exported Dataverse definitions and intended signed
-  plug-in components; `backend/` contains their maintainable source and tests.
+  runtime components when required by that particular backend. Maker Attestation
+  uses two native tables and roles only; it has no custom C#/workflow dependency.
 - `packages/`: portable shared contracts, not tenant bindings or credentials.
 - `deployments/`: public, tenant-neutral deployment documentation. Keep actual
   destination identities, evidence and recovery artifacts in approved private
@@ -73,7 +74,7 @@ established separately.
 
 1. Validate backend source/schema/contracts and frontend tests, lint and build
    from the intended source revision. Preserve signing-key continuity for
-   backend updates; keep the private key outside source control.
+   backend updates when that backend uses signing; keep any private key outside source control.
 2. Export a **managed** backend from the approved authoring environment. Inspect
    the actual ZIP: solution identity/version, managed flag, component inventory,
    missing dependencies, roles/table validation and intended assembly. Keep its hash
@@ -83,8 +84,9 @@ established separately.
    verified package, version, registration and recovery plan; reject unexpected
    drift. Do not assume the previous deployment succeeded because an import did.
 4. Import that backend into the confirmed destination, then verify the installed
-   version, managed status, two tables/keys, safe item context columns,
-   signed sandbox assembly, synchronous table validation and exact role privileges.
+   version, managed status, two tables/keys, safe item context columns and exact
+   role privileges. Maker Attestation has no custom assembly, custom API,
+   synchronous guard steps or workflow to install.
    The maker role needs user-level Item Read and Write, not Campaign access.
    Do not register an unmanaged replacement over the managed backend.
 5. In the isolated destination workspace, create the approved new CMR app or
@@ -118,8 +120,8 @@ Never use `pac code push` for a CMR app.
 - Administrators can track current counts, decisions, comments and historic
   cycles. Ordinary makers cannot load campaigns or another maker's items.
 - Verify with **two real, least-privilege users**, not only a System
-  Administrator. Test forged access, repeated edits while open, rejection after
-  closure, retry after partial campaign creation, stale cycle,
+  Administrator. Test unauthorized row access, repeated app edits while open,
+  app rejection after closure, retry after partial campaign creation, stale cycle,
   explicit reopen and history preservation. Obtain approval for test writes;
   use synthetic resources and retain/close history instead of deleting it.
 - Test campaign links in the real host, reload persistence, delegated connector
@@ -155,7 +157,7 @@ Breaking API changes need an explicit migration/compatibility plan. Avoid
 removing backend components still used by a deployed consumer.
 
 Do not uninstall the backend as a rollback: it can remove attestation data.
-Preserve campaigns and immutable response history. Recover through an approved,
+Preserve campaigns and captured response history. Recover through an approved,
 tested forward fix or compatible prior frontend artifact; managed backend
 updates require an explicitly reviewed version/recovery plan, not an automatic
 downgrade. Retain private exports, hashes and deployment evidence durably before

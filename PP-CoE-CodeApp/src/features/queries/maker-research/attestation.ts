@@ -33,7 +33,7 @@ export function attestationCandidates(resources: ResearchResource[], identities:
 
 export function createResearchAttestation(
   snapshot: AttestationSnapshot, eligible: ResearchResource[],
-  details: { requestId: string; tenantId: string; title: string; instructions: string },
+  details: { requestId: string; tenantId: string; title: string; instructions: string; description?: string; targetDate?: string | null },
 ): CampaignSeed {
   const available = new Map(snapshot.resources.map((resource) => [resource.key, resource]));
   const fields = ["id", "type", "name", "environmentId", "environment", "ownerId"] as const;
