@@ -31,6 +31,8 @@ export interface CampaignSeed {
   tenantId: string;
   title: string;
   instructions: string;
+  description?: string;
+  targetDate?: string | null;
   capturedAt: string;
   scope: EnvironmentScope;
   selection: "all-matching" | "selected";
@@ -55,6 +57,8 @@ export interface CampaignQueryRequest {
   tenantId: string;
   title: string;
   instructions: string;
+  description?: string;
+  targetDate?: string | null;
   scope: EnvironmentScope;
   query: QueryProvenance;
 }
@@ -87,6 +91,7 @@ export interface AttestationItemView {
   campaignId: string;
   campaignTitle: string;
   instructions: string;
+  targetDate?: string | null;
   resourceId: string;
   resourceName: string;
   resourceType: AttestationResourceType;
@@ -100,11 +105,28 @@ export interface AttestationItemView {
   campaignPhase: AttestationPhase;
   ownerId?: string;
   submittedBy?: string | null;
+  responseKey?: string | null;
+  responseRevision?: string | null;
+  retirementObservation?: RetirementObservation | null;
+}
+
+export interface RetirementObservation {
+  state: "still-present" | "not-found" | "unable";
+  source: "power-platform-inventory";
+  reason: "complete-inventory" | "inventory-unavailable" | "unsupported-type";
+  responseKey: string;
+  responseRevision: string;
+  cycle: number;
+  observedAt: string;
+  actorId: string;
 }
 
 export interface AttestationCampaignView {
   campaignId: string;
   title: string;
+  instructions?: string;
+  description?: string;
+  targetDate?: string | null;
   phase: AttestationPhase;
   expectedItems: number | null;
   capturedAt: string | null;
@@ -112,19 +134,26 @@ export interface AttestationCampaignView {
   scopeJson: string;
   queryText: string;
   createdAt: string;
+  notification?: CampaignNotificationView;
 }
 
-export type AttestationCommand =
-  | { operation: "identity" }
-  | { operation: "begin"; populationMode: "app-snapshot"; campaign: Omit<CampaignSeed, "resources">; expectedItems: number }
-  | { operation: "begin"; populationMode: "query-request"; campaign: CampaignQueryRequest }
-  | { operation: "stage"; campaignId: string; resources: AttestationResource[] }
-  | { operation: "activate" | "close"; campaignId: string }
-  | { operation: "campaigns"; page?: string | null }
-  | { operation: "mine"; campaignId?: string; page?: string | null }
-  | { operation: "track"; campaignId: string; page?: string | null }
-  | { operation: "submit"; submission: AttestationSubmission }
-  | { operation: "reopen"; itemId: string };
+export interface CampaignNotificationRecipient { objectId: string; displayName: string; email: string }
+export interface CampaignNotificationSnapshot {
+  schemaVersion: 1;
+  requestId: string;
+  campaignId: string;
+  campaignTitle: string;
+  makerMessage: string;
+  targetDate: string | null;
+  makerLink: string | null;
+  recipients: CampaignNotificationRecipient[];
+}
+export interface CampaignNotificationView {
+  status: string;
+  requestedAt: string | null;
+  requestId: string | null;
+  snapshot: CampaignNotificationSnapshot | null;
+}
 
 export class AttestationContractError extends Error {
   constructor(path: string, reason: string) {
@@ -169,6 +198,33 @@ function environmentId(value: unknown, path: string): string {
   const normalized = text(value, path).replace(/^\{(.+)\}$/, "$1").toLowerCase();
   if (!ENVIRONMENT_ID.test(normalized)) return fail(path, "expected an environment identifier");
   return normalized;
+}
+
+export function parseCampaignTargetDate(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "1753-01-01" ||
+    !Number.isFinite(Date.parse(`${value}T00:00:00Z`)) ||
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) {
+    return fail("campaign.targetDate", "expected a valid calendar date (YYYY-MM-DD)");
+  }
+  return value;
+}
+
+export function formatCampaignTargetDate(value: string | null | undefined): string {
+  const date = parseCampaignTargetDate(value);
+  return date ? new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
+    timeZone: "UTC", year: "numeric", month: "short", day: "numeric",
+  }) : "No target date";
+}
+
+export function campaignTargetDateStatus(value: string | null | undefined, now = new Date()):
+  "no-date" | "overdue" | "today" | "due-soon" | "upcoming" {
+  const date = parseCampaignTargetDate(value);
+  if (!date) return "no-date";
+  const calendar = (day: Date) => `${day.getFullYear().toString().padStart(4, "0")}-${(day.getMonth() + 1).toString().padStart(2, "0")}-${day.getDate().toString().padStart(2, "0")}`;
+  const today = calendar(now), soon = new Date(now);
+  soon.setDate(soon.getDate() + 7);
+  return date < today ? "overdue" : date === today ? "today" : date <= calendar(soon) ? "due-soon" : "upcoming";
 }
 
 function archivedJson(value: unknown, path: string, array: boolean): string {
@@ -279,7 +335,7 @@ export function attestationResourceKey(
 export function parseCampaignSeed(value: unknown): CampaignSeed {
   const input = record(value, "campaign", [
     "schemaVersion", "requestId", "tenantId", "title", "instructions", "capturedAt",
-    "scope", "selection", "inventoryComplete", "resources", "query",
+    "scope", "selection", "inventoryComplete", "resources", "query", "description", "targetDate",
   ]);
   if (input.schemaVersion !== 1) return fail("campaign.schemaVersion", "unsupported version");
   if (input.inventoryComplete !== true) return fail("campaign.inventoryComplete", "complete source inventory is required");
@@ -316,6 +372,8 @@ export function parseCampaignSeed(value: unknown): CampaignSeed {
     tenantId,
     title: text(input.title, "campaign.title", false, 200),
     instructions: text(input.instructions, "campaign.instructions", true, 20000),
+    ...(Object.hasOwn(input, "description") ? { description: text(input.description, "campaign.description", true, 20000) } : {}),
+    ...(Object.hasOwn(input, "targetDate") ? { targetDate: parseCampaignTargetDate(input.targetDate) } : {}),
     capturedAt,
     scope: selectedScope,
     selection: input.selection,
@@ -328,7 +386,7 @@ export function parseCampaignSeed(value: unknown): CampaignSeed {
 /** A request is not evidence that inventory ran, assignments exist, or automation is installed. */
 export function parseCampaignQueryRequest(value: unknown): CampaignQueryRequest {
   const input = record(value, "campaign", [
-    "schemaVersion", "populationMode", "requestId", "tenantId", "title", "instructions", "scope", "query",
+    "schemaVersion", "populationMode", "requestId", "tenantId", "title", "instructions", "scope", "query", "description", "targetDate",
   ]);
   if (input.schemaVersion !== 1) return fail("campaign.schemaVersion", "unsupported version");
   if (input.populationMode !== "query-request") {
@@ -341,6 +399,8 @@ export function parseCampaignQueryRequest(value: unknown): CampaignQueryRequest 
     tenantId: guid(input.tenantId, "campaign.tenantId"),
     title: text(input.title, "campaign.title", false, 200),
     instructions: text(input.instructions, "campaign.instructions", true, 20000),
+    ...(Object.hasOwn(input, "description") ? { description: text(input.description, "campaign.description", true, 20000) } : {}),
+    ...(Object.hasOwn(input, "targetDate") ? { targetDate: parseCampaignTargetDate(input.targetDate) } : {}),
     scope: scope(input.scope),
     query: parseQueryProvenance(input.query),
   };
@@ -358,7 +418,7 @@ export function groupCampaignRecipients(value: unknown): CampaignRecipient[] {
     .map(([ownerId, resources]) => ({ ownerId, resources }));
 }
 
-/** The backend must derive the actor/time and enforce item access, cycle and finality. */
+/** Validates the app submission; Dataverse independently enforces row permissions. */
 export function parseAttestationSubmission(value: unknown): AttestationSubmission {
   const input = record(value, "submission", [
     "schemaVersion", "requestId", "itemId", "cycle", "choice", "comment",
@@ -401,11 +461,56 @@ function positiveInteger(value: unknown, path: string, minimum = 1): number {
   return value;
 }
 
+export function parseCampaignNotificationSnapshot(value: unknown): CampaignNotificationSnapshot {
+  const input = record(value, "notification", ["schemaVersion", "requestId", "campaignId", "campaignTitle", "makerMessage",
+    "targetDate", "makerLink", "recipients"]);
+  if (input.schemaVersion !== 1 || !Array.isArray(input.recipients) || !input.recipients.length) {
+    return fail("notification", "expected a versioned nonempty recipient snapshot");
+  }
+  const owners = new Set<string>(), emails = new Set<string>();
+  const recipients = input.recipients.map((value: unknown) => {
+    const row = record(value, "notification.recipient", ["objectId", "displayName", "email"]);
+    const objectId = guid(row.objectId, "notification.recipient.objectId");
+    const email = text(row.email, "notification.recipient.email", false, 254).toLowerCase();
+    if (!/^[^\s@,;<>\r\n]+@[^\s@,;<>\r\n]+\.[^\s@,;<>\r\n]+$/.test(email) ||
+      owners.has(objectId) || emails.has(email)) return fail("notification.recipients", "invalid or duplicate recipient");
+    owners.add(objectId); emails.add(email);
+    return { objectId, email, displayName: text(row.displayName, "notification.recipient.displayName", false, 400) };
+  });
+  let makerLink: string | null = null;
+  if (input.makerLink !== null) {
+    makerLink = text(input.makerLink, "notification.makerLink", false, 2000);
+    let url: URL;
+    try { url = new URL(makerLink); } catch { return fail("notification.makerLink", "expected an HTTPS maker link"); }
+    if (url.protocol !== "https:" || url.username || url.password) return fail("notification.makerLink", "expected an HTTPS maker link without credentials");
+  }
+  const snapshot: CampaignNotificationSnapshot = {
+    schemaVersion: 1, requestId: guid(input.requestId, "notification.requestId"),
+    campaignId: guid(input.campaignId, "notification.campaignId"),
+    campaignTitle: text(input.campaignTitle, "notification.campaignTitle", false, 200),
+    makerMessage: text(input.makerMessage, "notification.makerMessage", true, 20000),
+    targetDate: parseCampaignTargetDate(input.targetDate), makerLink, recipients,
+  };
+  if (JSON.stringify(snapshot).length > 1000000) return fail("notification", "recipient snapshot exceeds its storage limit");
+  return snapshot;
+}
+
+export function parseCampaignNotification(value: unknown): CampaignNotificationView {
+  const input = record(value, "notification", ["status", "requestedAt", "requestId", "snapshot"]);
+  return {
+    status: text(input.status, "notification.status", false, 40),
+    requestedAt: input.requestedAt === null ? null : instant(input.requestedAt, "notification.requestedAt"),
+    requestId: input.requestId === null ? null : guid(input.requestId, "notification.requestId"),
+    snapshot: input.snapshot === null ? null : parseCampaignNotificationSnapshot(input.snapshot),
+  };
+}
+
 export function parseAttestationItem(value: unknown): AttestationItemView {
   const input = record(value, "response.item", [
     "itemId", "campaignId", "campaignTitle", "instructions", "resourceId", "resourceName",
     "resourceType", "environmentId", "environmentName", "cycle", "isCurrent", "choice",
     "comment", "submittedAt", "campaignPhase", "ownerId", "submittedBy",
+    "responseKey", "responseRevision", "retirementObservation", "targetDate",
   ]);
   const resourceType = RESOURCE_TYPES.find((type) => type === input.resourceType);
   if (!resourceType) return fail("response.item.resourceType", "unsupported resource type");
@@ -414,14 +519,12 @@ export function parseAttestationItem(value: unknown): AttestationItemView {
     return fail("response.item.choice", "unsupported response choice");
   }
   const submittedAt = input.submittedAt === null ? null : instant(input.submittedAt, "response.item.submittedAt");
-  if ((input.choice === null) !== (submittedAt === null)) {
-    return fail("response.item", "inconsistent response and acceptance time");
-  }
   return {
     itemId: guid(input.itemId, "response.item.itemId"),
     campaignId: guid(input.campaignId, "response.item.campaignId"),
     campaignTitle: text(input.campaignTitle, "response.item.campaignTitle"),
     instructions: text(input.instructions, "response.item.instructions", true),
+    ...(Object.hasOwn(input, "targetDate") ? { targetDate: parseCampaignTargetDate(input.targetDate) } : {}),
     resourceId: text(input.resourceId, "response.item.resourceId"),
     resourceName: text(input.resourceName, "response.item.resourceName"),
     resourceType,
@@ -433,6 +536,15 @@ export function parseAttestationItem(value: unknown): AttestationItemView {
     comment: text(input.comment, "response.item.comment", true, 10000),
     submittedAt,
     campaignPhase: phase(input.campaignPhase),
+    ...(Object.hasOwn(input, "responseKey") ? {
+      responseKey: input.responseKey === null ? null : guid(input.responseKey, "response.item.responseKey"),
+    } : {}),
+    ...(Object.hasOwn(input, "responseRevision") ? {
+      responseRevision: input.responseRevision === null ? null : guid(input.responseRevision, "response.item.responseRevision"),
+    } : {}),
+    ...(Object.hasOwn(input, "retirementObservation") ? {
+      retirementObservation: parseRetirementObservation(input.retirementObservation),
+    } : {}),
     ...(Object.hasOwn(input, "ownerId") ? { ownerId: guid(input.ownerId, "response.item.ownerId") } : {}),
     ...(Object.hasOwn(input, "submittedBy") ? {
       submittedBy: input.submittedBy === null ? null : guid(input.submittedBy, "response.item.submittedBy"),
@@ -446,7 +558,7 @@ function nextPage(value: unknown): string | null {
 
 export function parseAttestationIdentity(value: unknown): AttestationIdentity {
   const input = record(value, "response.identity", ["userId", "objectId", "displayName", "canAdminister"]);
-  if (typeof input.canAdminister !== "boolean") return fail("response.identity.canAdminister", "expected a server-verified capability");
+  if (typeof input.canAdminister !== "boolean") return fail("response.identity.canAdminister", "expected a role-selection flag");
   return {
     userId: guid(input.userId, "response.identity.userId"),
     objectId: guid(input.objectId, "response.identity.objectId"),
@@ -468,7 +580,7 @@ export function parseAttestationCampaigns(value: unknown): { campaigns: Attestat
     campaigns: input.campaigns.map((value: unknown) => {
       const campaign = record(value, "response.campaign", [
         "campaignId", "title", "phase", "expectedItems", "capturedAt", "populationMode",
-        "scopeJson", "queryText", "createdAt",
+        "scopeJson", "queryText", "createdAt", "instructions", "description", "targetDate", "notification",
       ]);
       if (campaign.populationMode !== "app-snapshot" && campaign.populationMode !== "query-request") {
         return fail("response.campaign.populationMode", "unsupported population mode");
@@ -476,6 +588,10 @@ export function parseAttestationCampaigns(value: unknown): { campaigns: Attestat
       return {
         campaignId: guid(campaign.campaignId, "response.campaign.campaignId"),
         title: text(campaign.title, "response.campaign.title"),
+        instructions: text(campaign.instructions ?? "", "response.campaign.instructions", true, 20000),
+        description: text(campaign.description ?? "", "response.campaign.description", true, 20000),
+        targetDate: parseCampaignTargetDate(campaign.targetDate),
+        ...(Object.hasOwn(campaign, "notification") ? { notification: parseCampaignNotification(campaign.notification) } : {}),
         phase: phase(campaign.phase),
         expectedItems: campaign.expectedItems === null ? null : positiveInteger(campaign.expectedItems, "response.campaign.expectedItems", 0),
         capturedAt: campaign.capturedAt === null ? null : instant(campaign.capturedAt, "response.campaign.capturedAt"),
@@ -487,6 +603,31 @@ export function parseAttestationCampaigns(value: unknown): { campaigns: Attestat
     }),
     nextPage: nextPage(input.nextPage),
   };
+}
+
+export function parseRetirementObservation(value: unknown): RetirementObservation | null {
+  if (value === null) return null;
+  const input = record(value, "observation", ["state", "source", "reason", "responseKey", "responseRevision", "cycle", "observedAt", "actorId"]);
+  if (input.state !== "still-present" && input.state !== "not-found" && input.state !== "unable") return fail("observation.state", "unsupported state");
+  if (input.source !== "power-platform-inventory") return fail("observation.source", "unsupported source");
+  if (input.reason !== "complete-inventory" && input.reason !== "inventory-unavailable" && input.reason !== "unsupported-type") {
+    return fail("observation.reason", "unsupported reason");
+  }
+  if ((input.state === "unable") === (input.reason === "complete-inventory")) return fail("observation", "inconsistent state and reason");
+  return {
+    state: input.state, source: input.source, reason: input.reason,
+    responseKey: guid(input.responseKey, "observation.responseKey"),
+    responseRevision: guid(input.responseRevision, "observation.responseRevision"),
+    cycle: positiveInteger(input.cycle, "observation.cycle"),
+    observedAt: instant(input.observedAt, "observation.observedAt"), actorId: guid(input.actorId, "observation.actorId"),
+  };
+}
+
+export function currentRetirementObservation(item: AttestationItemView): RetirementObservation | null {
+  const observation = item.retirementObservation;
+  return item.isCurrent && item.choice === "retire" && observation?.responseKey === item.responseKey &&
+    observation?.responseRevision === item.responseRevision &&
+    observation?.cycle === item.cycle ? observation : null;
 }
 
 export function parseAttestationCampaignReceipt(value: unknown): { campaignId: string; phase: AttestationPhase } {

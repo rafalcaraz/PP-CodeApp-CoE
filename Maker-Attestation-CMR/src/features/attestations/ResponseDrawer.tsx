@@ -6,6 +6,7 @@ import {
 } from "@fluentui/react-components";
 import { Dismiss24Regular } from "@fluentui/react-icons";
 import type { AttestationChoice, AttestationItemView, AttestationSubmission } from "@ppcoe/attestation-contract";
+import { formatCampaignTargetDate } from "@ppcoe/attestation-contract";
 import { ErrorPane } from "../../shared/Status";
 import { submitReview } from "./data";
 
@@ -79,7 +80,8 @@ export function ResponseDrawer({ item, onClose, onSaved }: {
         <div className={styles.context}>
           <Text weight="semibold">{item.campaignTitle}</Text>
           <Text className={styles.secondary}>{item.environmentName} &middot; Cycle {item.cycle}</Text>
-          {item.instructions && <Text className={styles.instructions}>{item.instructions}</Text>}
+          <Text>Target date: {formatCampaignTargetDate(item.targetDate)}. This is guidance, not a response cutoff.</Text>
+          {item.instructions && <><Text weight="semibold">Maker message</Text><Text className={styles.instructions}>{item.instructions}</Text></>}
         </div>
         {recorded && <MessageBar intent="success"><MessageBarBody>Response recorded.</MessageBarBody></MessageBar>}
         {error !== null && <div className={styles.context}>
@@ -110,7 +112,7 @@ export function ResponseDrawer({ item, onClose, onSaved }: {
           <Text weight="semibold">{savedChoice ? "Recorded response" : "Review unavailable"}</Text>
           {savedChoice ? <>
             <Badge appearance="tint">{savedChoice.label}</Badge>
-            {item.submittedAt && <Text className={styles.secondary}>Submitted {new Date(item.submittedAt).toLocaleString()}</Text>}
+            {item.submittedAt && <Text className={styles.secondary}>App-recorded response {new Date(item.submittedAt).toLocaleString()}</Text>}
             <Text className={styles.comment}>{item.comment || "No comment provided."}</Text>
           </> : <Text className={styles.secondary}>{!item.isCurrent ? "This is a previous response cycle." :
             item.campaignPhase === "closed" ? "This campaign is closed." : "This campaign is not accepting responses yet."}</Text>}

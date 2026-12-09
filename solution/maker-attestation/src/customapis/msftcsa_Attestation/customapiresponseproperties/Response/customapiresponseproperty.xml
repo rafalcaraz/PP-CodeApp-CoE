@@ -1,8 +1,0 @@
-<customapiresponseproperty uniquename="Response">
-  <displayname default="Response">
-    <label description="Response" languagecode="1033" />
-  </displayname>
-  <iscustomizable>1</iscustomizable>
-  <name>Response</name>
-  <type>10</type>
-</customapiresponseproperty>

@@ -15,7 +15,7 @@ The two independently registered Code Apps retain their existing solutions.
 
 The independent [Maker Attestation backbone](maker-attestation/README.md) lives
 under `solution/maker-attestation/src/`. It contains two custom Dataverse tables,
-query-provenance storage, signed table validation and supplemental
+query-provenance storage and supplemental native
 security roles. The [maker/admin CMR app](../Maker-Attestation-CMR/README.md) is a
 separate native deployment that consumes this backend. Neither is a third Code
 App. Both remain outside `code-apps.json` and the existing Code App

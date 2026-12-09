@@ -11,6 +11,8 @@ import { ResourceTable, type ViewColumn } from "../../../shared/resource-table";
 import { GUID, normalizeGuid, type ResearchResource } from "./model";
 import { resolveMakerIds, type IdentityOutcome } from "./discovery";
 import { attestationCandidates, createResearchAttestation, type AttestationSnapshot } from "./attestation";
+import { makerContacts, makerRecipients, recipientEmailsText, recipientTableText, type MakerContact } from "../../../data/attestationOutreach";
+import { spreadsheetText } from "../../../utils/csv";
 
 const useStyles = makeStyles({
   body: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL, minWidth: 0 },
@@ -28,16 +30,30 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
   const [results, setResults] = useState(new Map<string, IdentityOutcome>());
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [description, setDescription] = useState(""), [targetDate, setTargetDate] = useState("");
   const [acceptedExclusions, setAcceptedExclusions] = useState(false);
   const [creating, setCreating] = useState(false);
   const [seed, setSeed] = useState<CampaignSeed>();
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
   const [campaignId, setCampaignId] = useState("");
+  const [copyError, setCopyError] = useState(""), [handoffNotice, setHandoffNotice] = useState("");
   const generation = useRef(0), busy = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const candidates = useMemo(() => attestationCandidates(snapshot.resources, results), [snapshot.resources, results]);
   const owners = new Set(candidates.eligible.map((resource) => normalizeGuid(resource.ownerId)));
+  const contacts = makerContacts([...owners].map((objectId) => {
+    const outcome = results.get(objectId);
+    return { objectId, user: outcome?.status === "found" ? outcome.user : null,
+      ...(outcome?.status === "failed" ? { error: outcome.error } : {}) };
+  }));
+  const recipients = makerRecipients(contacts);
+  const contactColumns: ViewColumn<MakerContact>[] = [
+    { id: "maker", label: "Resolved maker", value: (row) => row.displayName },
+    { id: "email", label: "Reported email", value: (row) => row.email },
+    { id: "identity", label: "Entra object ID", width: 300, value: (row) => row.objectId },
+    { id: "status", label: "Contact readiness", value: (row) => row.reason || "Ready" },
+  ];
   const columns: ViewColumn<ResearchResource>[] = [
     { id: "resource", label: "Resource", value: (resource) => resource.name },
     { id: "type", label: "Type", value: (resource) => resource.typeLabel },
@@ -53,10 +69,24 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
     const version = ++generation.current;
     setOpen(true); setResolving(true); setResults(new Map()); setSeed(undefined);
     setError(""); setProgress(""); setCampaignId(""); setAcceptedExclusions(false);
+    setCopyError(""); setHandoffNotice("");
     try {
       await resolveMakerIds(snapshot.resources.map((resource) => normalizeGuid(resource.ownerId)).filter((id) => GUID.test(id)),
         (id, outcome) => setResults((previous) => new Map(previous).set(id, outcome)), () => !alive.current || version !== generation.current);
     } finally { if (alive.current && version === generation.current) setResolving(false); }
+  }
+
+  async function copyHandoff(kind: "emails" | "table" | "excluded") {
+    setCopyError("");
+    try {
+      const cell = (value: string) => spreadsheetText(value.replace(/[\t\r\n]+/g, " "));
+      const text = kind === "emails" ? recipientEmailsText(recipients) : kind === "table" ? recipientTableText(recipients) :
+        ["Resource\tEnvironment\tReported owner ID\tExclusion reason", ...candidates.excluded.map(({ resource, reason }) =>
+          [resource.name, resource.environment, resource.ownerId, reason].map(cell).join("\t"))].join("\r\n");
+      await navigator.clipboard.writeText(text);
+      setHandoffNotice(kind === "excluded" ? "Excluded-resource handoff copied. These resources have no campaign assignments; no email was sent." :
+        `${recipients.length} resolved maker contacts copied for manual outreach. No email was sent.`);
+    } catch (failure) { setCopyError(errorText(failure)); }
   }
 
   function close() {
@@ -71,7 +101,7 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
     busy.current = true; setCreating(true); setError("");
     try {
       const request = seed ?? createResearchAttestation(snapshot, candidates.eligible, {
-        requestId: crypto.randomUUID(), tenantId: await attestationTenantId(), title, instructions,
+        requestId: crypto.randomUUID(), tenantId: await attestationTenantId(), title, instructions, description, targetDate: targetDate || null,
       });
       setSeed(request);
       const receipt = await attestation.create(request, (staged, total) => {
@@ -97,7 +127,7 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
           {error && <ErrorPane title="Campaign not confirmed" message={error} />}
           {resolving ? <Spinner size="small" label="Checking the current owners in this snapshot" /> : <>
             <Text weight="semibold">{candidates.eligible.length} eligible resource assignments to {owners.size} current owners; {candidates.excluded.length} excluded.</Text>
-            <Text>Owners still need an enabled Dataverse user, maker permissions and app access. The backend validates assignments before activating the campaign; directory resolution alone does not grant access.</Text>
+            <Text>Owners still need an enabled Dataverse user, maker permissions and app access. The app resolves ownership and verifies staged rows before activation; directory resolution alone does not grant access.</Text>
             <ResourceTable label="Attestation assignments" columns={columns} rows={candidates.eligible}
               getRowId={(resource) => resource.key} pageSize={25} exportDisabled />
             {candidates.excluded.length > 0 && <>
@@ -119,12 +149,31 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
           <div className={styles.fields}>
             <Field label="Campaign title" required><Input value={title} maxLength={200} disabled={creating || !!seed}
               onChange={(_, data) => setTitle(data.value)} /></Field>
-            <Field label="Instructions for makers"><Textarea value={instructions} maxLength={20000} resize="vertical"
+            <Field label="Description (administrators only)" hint="Technical scope and rationale. This is not copied to makers' reviews.">
+              <Textarea value={description} maxLength={20000} resize="vertical" disabled={creating || !!seed}
+                onChange={(_, data) => setDescription(data.value)} />
+            </Field>
+            <Field label="Maker message" hint="Explain why this campaign exists and what makers should review. This is visible to makers."><Textarea value={instructions} maxLength={20000} resize="vertical"
               disabled={creating || !!seed} onChange={(_, data) => setInstructions(data.value)} /></Field>
+            <Field label="Target date" hint="Optional maker-visible guidance. Passing this date does not close the campaign or block responses.">
+              <Input type="date" value={targetDate} disabled={creating || !!seed} onChange={(_, data) => setTargetDate(data.value)} />
+            </Field>
           </div>
           {progress && <Text role="status">{progress}</Text>}
           {creating && <Spinner size="small" label="Creating and verifying the campaign" />}
-          {campaignId && <Link to={`/attestations?campaignId=${encodeURIComponent(campaignId)}`}>Track this campaign and prepare maker links</Link>}
+          {campaignId && <section className={styles.fields} aria-label="Maker contact handoff">
+            <Text weight="semibold">Next: inform the makers</Text>
+            <Text>{recipients.length} maker contacts are ready to copy. {contacts.length - recipients.length} assigned-maker contact cases need review.
+              Excluded resources below were not assigned. Missing identities are unresolved, not automatically deleted users.</Text>
+            <div className={styles.row}><Button disabled={!recipients.length} onClick={() => void copyHandoff("emails")}>Copy maker email addresses</Button>
+              <Button disabled={!recipients.length} onClick={() => void copyHandoff("table")}>Copy maker recipient table</Button>
+              <Button disabled={!candidates.excluded.length} onClick={() => void copyHandoff("excluded")}>Copy excluded resources</Button></div>
+            {handoffNotice && <Text role="status">{handoffNotice}</Text>}
+            {copyError && <ErrorPane title="Maker handoff not copied" message={copyError} />}
+            <ResourceTable label="Created campaign maker contacts" columns={contactColumns} rows={contacts}
+              getRowId={(row) => row.objectId} pageSize={25} exportDisabled />
+            <Link to={`/attestations/${encodeURIComponent(campaignId)}`}>Manage this campaign and prepare maker notifications</Link>
+          </section>}
           {seed && !campaignId && <Text>Closing does not delete any preparing campaign or staged assignments.</Text>}
         </DialogContent>
         <DialogActions><Button disabled={creating} onClick={close}>{campaignId ? "Done" : "Cancel"}</Button>
