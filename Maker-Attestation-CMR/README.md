@@ -5,6 +5,12 @@ record permissions. No custom C#, custom API, workflow or extra automation is
 required. See the [table guide](../solution/maker-attestation/README.md) for
 storage and the limits of app-managed lifecycle rules.
 
+For the 2.0 attestation release, use the matching **MakerAttestation 2.0**
+backend and **CoE 1.4** campaign writer. Upgrade the backend and both clients
+together; the legacy custom API/C# runtime is removed. Follow the
+[coordinated upgrade guidance](../solution/maker-attestation/README.md#upgrade-and-verification)
+before replacing a 1.x deployment.
+
 A separate maker-response app, not a Power Apps Code App. It uses the native
 Managed Apps SDK and the **MakerAttestation** Dataverse solution in
 [`solution/maker-attestation`](../solution/maker-attestation/README.md).

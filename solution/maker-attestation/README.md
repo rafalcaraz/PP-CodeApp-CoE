@@ -195,6 +195,17 @@ and retention policies still apply.
 
 ## Upgrade and verification
 
+**Version 2.0 is a coordinated upgrade with CoE 1.4 and the CMR source from
+the same release.** It removes the legacy custom API, C# assembly and guard
+steps. Older maker apps and CoE writers can depend on their automatic
+ownership/context/stamping behavior and must not keep writing after cutover.
+Schedule a maintenance window, preserve a recovery package and data backup,
+and upgrade the managed backend with **stage-and-upgrade**, not an update that
+leaves removed components installed. Then deploy both compatible frontends,
+retaining each destination app identity and connection bindings. Never
+uninstall the solution to remove old components: that can delete campaign data.
+The CoE ZIP does not include this backend or deploy the native maker app.
+
 Confirm the exact environment and existing solution. Before changing it, take a
 private unmanaged solution backup and retain the compatible deployed frontend
 artifact. Apply additive schema through supported Dataverse metadata APIs in
