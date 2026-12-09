@@ -179,8 +179,16 @@ its scope and capture time. Assignments use resolved current owners only, never
 creators or email fallbacks. Excluded owners are shown and require explicit
 subset acknowledgement before creation. No email or resource change is made.
 
-The optional **Attestations** page tracks current responses and prior cycles,
-with explicit reopen and close confirmations. Install the independent
+The optional **Attestations** page is the primary campaign administration
+console. Its searchable/filterable campaign table previews the separate
+**admin description**, with existing **maker-visible instructions** retained as
+the maker message. An optional target date gives calendar guidance, not a hard
+cutoff or automatic close. Current-cycle counts use server-side grouped reads, never a download of
+every campaign's response history. Only the visible 25 campaign headers are
+aggregated, at most two at a time; a 30-second component-local cache avoids
+refetching when revisiting pages, and Refresh bypasses it. The oldest included
+check timestamp is shown. Aggregate errors/limits are reported as
+unavailable, not zero or partial completion. Install the independent
 MakerAttestation backend in the CoE app's existing Dataverse environment; this
 feature does not add a mandatory connector or silently use another organization.
 The separate [CMR maker app](../../Maker-Attestation-CMR/README.md) provides both
@@ -188,11 +196,114 @@ personal reviews and a server-authorized administrator experience.
 
 Both apps use ordinary Dataverse row reads, creates and updates, not a custom
 attestation operation. Makers can update their current response while its campaign
-is Active. Closed campaigns and previous cycles remain read-only.
+is Active. Closed campaigns and previous cycles do not accept responses.
 The Code App registers Campaign, Item, system-user and team tables in its normal
 Dataverse configuration. Install MakerAttestation before deploying this CoE
-version. Safe campaign title/instructions/phase
+version. Safe campaign title/instructions/target date/phase
 are copied onto assignments; makers do not receive access to the original query.
+
+After creation, copy the resolved maker email list or recipient table; copy
+excluded resources separately before dismissing the handoff. **Overview > Maker
+outreach** can explicitly resolve current assigned makers and show contact
+exceptions. **Notify makers (placeholder)** records a separate status, request
+key, time and recipient snapshot after confirmation. The app sends no email.
+User-configured external automation may react to that update; no flow is
+installed. See the [notification fields and optional flow recipe](../../solution/maker-attestation/README.md#maker-outreach-and-user-owned-flows)
+for original-query access, per-maker assignment filters, permissions and
+deduplicating requests.
+
+Open a campaign for **Overview**, **Makers**, **Resources** and **History**.
+Existing `/attestations?campaignId=...` links still open the workspace.
+Maker grouping uses the captured responsible identity across environments, not
+today's inferred owner. Identity chips reuse the existing on-demand resolver
+with GUID fallback. Keep, Retire and Not mine all count as answered; Pending
+does not. Not mine does not resolve ownership, and Retire does not prove
+deletion. Preparing, empty and unexecuted query requests have no complete-looking
+progress bar. No campaign closes automatically.
+
+Resources and History read separate 200-row server pages, displayed 25 at a
+time. Maker/environment/type/response/retirement-outcome filters narrow the
+server request; generic resource-table filters operate on the loaded page. Campaign-wide
+denominators remain separate. Use **Retire intentions** to inspect cleanup work;
+History remains read-only. Reopening retains the old response and observation
+and creates an unchecked new cycle. Configure the maker app destination near
+**Copy maker link** if it is missing; a copied link grants no access.
+
+**Check all current Retire assignments** drains only current Retire assignment
+pages for the campaign, ignoring resource filters. It reports loading/checking/
+saving progress, cancels between requests and rejects repeated/incomplete
+paging before starting the inventory check. There is an explicit 1,000-page
+safety limit; a larger population must use filtered pages, never a partial
+success disguised as a campaign check.
+**Check loaded batch (N Retire)** instead checks only the loaded server batch
+(at most 200 rows), narrowed by the server filters above the table. The table's
+local search and 25-row display pagination do not narrow that batch. Both modes
+are read-only and group captured
+environment/type/resource IDs, uses fresh inventory requests with bounded
+concurrency and the inventory runner's throttling/429 retry, and never reruns
+the original campaign query or expands the audience. Cancellation stops further
+reads/saves; already saved observations remain. Outcomes are **Not checked**,
+**Still present**, **Not found in latest complete inventory**, or **Unable to
+verify**. Failed, repeated, incomplete or indeterminately truncated inventory
+never establishes absence. An inactive/disabled resource is still present.
+Overview and Makers show separate grouped follow-through totals for current
+Retire intentions: Still present / Not found / Unable / Not checked. These are
+not deletion/completed-cleanup totals. Keep, Not mine and Pending have no cleanup
+status. Legacy NULL and new unchecked state both count as Not checked.
+
+| Resource family | Current evidence source | What it does not prove |
+|---|---|---|
+| Apps (canvas/model-driven/code/app-builder) | Fresh scoped Power Platform inventory, complete paging | Physical deletion; an authoritative Get Admin App enrichment exists but is not used by this check |
+| Cloud and agent flows | Same scoped inventory | Physical deletion; classic Get Flow As Admin remains an unsupported enrichment gap |
+| Copilot Studio agents | Same scoped inventory | Physical deletion; Dataverse bot reads exist separately but are not used by this check |
+| Power Pages | Same scoped inventory | Physical deletion |
+
+Inventory can lag the underlying service even with cache bypass. The observation
+source and timestamp describe the check, not authoritative service deletion.
+Only non-sensitive state/time/source/reason/cycle/response-key/actor metadata is
+stored in the existing Item table; makers may read it with their item.
+The app provides observation editing to administrators only. Ordinary Dataverse
+row permissions still determine actual API access: Item Write is not
+response-column-only security. App response edits clear observations and generate
+a fresh response revision even when a submission key is reused. Observation
+writes record the checked revision separately; native grouped reads count only
+revision-matching observations, and readback verifies the exact saved outcome.
+There is no custom C#, workflow or server hook performing these app operations.
+Response/observation timestamps and actor metadata are app-managed, not
+tamper-proof native audit fields. Checks may
+continue after closure and do not alter choices, comments or resource snapshots.
+
+**More > Delete campaign** is available to authorized administrators in any
+phase; manual closure is not required. Confirmation shows the exact identity,
+fresh counts across all cycles, an active-campaign warning and an exact typed
+name. It requests one ordinary parent Delete, with native Dataverse authorization and
+the Campaign-to-Item cascade; there is no browser child-delete loop.
+It NEVER deletes underlying apps, agents, flows or sites. Counts are rechecked
+before deletion but concurrent requests are not a cross-record transaction.
+Success is shown only when fresh reads return neither the campaign nor any
+child cycles. Pending, ambiguous or failed cleanup is explicitly recheckable,
+including from a missing-campaign deep link; an admin may need Dataverse
+System Jobs. Audit, recycle-bin and retention policies still apply: this is
+not a promise of physical purge.
+
+Before deploying, complete the backend-first upgrade and destination acceptance
+in the [table and upgrade guide](../../solution/maker-attestation/README.md).
+Local tests do not establish native-host paging, live `$apply` aggregation or
+actual synchronous/asynchronous cascade behavior.
+This also applies to `npm run dev`: it serves local frontend code but still
+uses the configured real Dataverse environment. It does not install schema
+or server components. If that environment lacks the campaign-management columns, the
+console reports **Campaign backend upgrade required**, leaves totals unavailable
+and blocks campaign mutations/retirement checks instead of inventing unchecked
+outcomes. Refresh alone cannot install the schema upgrade.
+The apps now own the ordinary create/update lifecycle; native roles enforce row
+access. Current/history/closed editing conventions are app checks, not a promise
+of server-enforced field immutability against direct API writers.
+Older published CoE clients that relied on the custom-code backend are not
+compatible campaign writers after that backend is removed, even if they can
+still read existing campaigns. Use the matching current Local Play frontend
+for migration testing and administration until an updated CoE is separately
+authorized and published. Updating the maker app does not update published CoE.
 
 ## Managed Apps Estate dashboard
 

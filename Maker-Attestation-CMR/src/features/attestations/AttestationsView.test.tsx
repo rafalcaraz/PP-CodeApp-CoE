@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AttestationItemView } from "@ppcoe/attestation-contract";
 import { App } from "../../app/App";
 import { campaignFromLocation } from "./model";
 
-const { loadReviews, submitReview } = vi.hoisted(() => ({ loadReviews: vi.fn(), submitReview: vi.fn() }));
-vi.mock("./data", () => ({ loadReviews, submitReview }));
+const { loadReviews, submitReview, submitReviews } = vi.hoisted(() => ({ loadReviews: vi.fn(), submitReview: vi.fn(), submitReviews: vi.fn() }));
+vi.mock("./data", () => ({ loadReviews, submitReview, submitReviews }));
 
 function review(patch: Partial<AttestationItemView> = {}): AttestationItemView {
   return {
@@ -25,6 +25,15 @@ const session = (items: AttestationItemView[]) => ({
     objectId: "00000000-0000-0000-0000-000000000006", displayName: "Example maker", canAdminister: false,
   },
 });
+const rows = (count: number) => Array.from({ length: count }, (_, index) => review({
+  itemId: `60000000-0000-4000-8000-${String(index).padStart(12, "0")}`, resourceId: `resource-${index}`, resourceName: `Resource ${index}`,
+}));
+function bulkSaved(entries: Parameters<typeof submitReviews>[0]) {
+  return entries.map((entry: { before: AttestationItemView; submission: { choice: "keep"; comment: string; requestId: string } }) => ({
+    ...entry.before, choice: entry.submission.choice, comment: entry.submission.comment,
+    submittedAt: "2026-12-08T10:00:00Z", responseKey: entry.submission.requestId, responseRevision: entry.submission.requestId,
+  }));
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -32,6 +41,107 @@ beforeEach(() => {
 });
 
 describe("maker reviews", () => {
+  it("keeps selections across pages and applies one explicitly confirmed Retire action to the selected reviews", async () => {
+    loadReviews.mockResolvedValue(session(rows(30)));
+    submitReviews.mockImplementation(async (entries) => ({ saved: bulkSaved(entries), failed: [], notSent: [], warnings: [], cancelled: false }));
+    const user = userEvent.setup(); render(<App />);
+    await screen.findByRole("button", { name: "Review Resource 0" });
+    expect(within(screen.getByRole("table", { name: "Resources to review" })).getAllByRole("row")).toHaveLength(26);
+    await user.click(screen.getByRole("checkbox", { name: "Select Resource 0 in Example environment, cycle 1" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Resource 29 in Example environment, cycle 1" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bulk Retire" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("radio", { name: "Retire" })).toBeChecked();
+    expect(dialog.getByText(/Retire does not delete apps/)).toBeInTheDocument();
+    expect(submitReviews).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole("button", { name: "Apply Retire to 2 reviews" }));
+    expect(await dialog.findByText(/2\/2 confirmed saved/)).toBeInTheDocument();
+    expect(submitReviews).toHaveBeenCalledTimes(1);
+    expect(submitReviews.mock.calls[0][0].map((entry: { before: AttestationItemView }) => entry.before.resourceName)).toEqual(["Resource 0", "Resource 29"]);
+    expect(submitReview).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("tab", { name: "To review (28)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "History (2)" })).toBeInTheDocument();
+  });
+
+  it("selects only the filtered scope, clears hidden selections on a search change, and excludes locked history", async () => {
+    const data = rows(5);
+    data[0].resourceName = "Alpha one"; data[1].resourceName = "Alpha two";
+    data[2].resourceName = "Beta";
+    data[3] = { ...data[3], campaignPhase: "closed" };
+    data[4] = { ...data[4], isCurrent: false };
+    loadReviews.mockResolvedValue(session(data));
+    const user = userEvent.setup(); render(<App />);
+    await screen.findByRole("button", { name: "Review Alpha one" });
+    await user.type(screen.getByRole("textbox", { name: "Find a resource" }), "Alpha");
+    await user.click(screen.getByRole("button", { name: "Select all 2 matching current reviews" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await user.clear(screen.getByRole("textbox", { name: "Find a resource" }));
+    await user.type(screen.getByRole("textbox", { name: "Find a resource" }), "Beta");
+    expect(screen.getByText("0 selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bulk Keep" })).toBeDisabled();
+    await user.clear(screen.getByRole("textbox", { name: "Find a resource" }));
+    await user.click(screen.getByRole("tab", { name: "History (2)" }));
+    const table = within(screen.getByRole("table", { name: "Resource review history" }));
+    expect(table.getAllByRole("checkbox").every((checkbox) => checkbox.hasAttribute("disabled"))).toBe(true);
+  });
+
+  it("keeps existing comments and frozen request IDs and retries only reviews not confirmed saved", async () => {
+    const data = rows(2); data[0].comment = "Keep this comment"; data[1].comment = "Keep that comment";
+    loadReviews.mockResolvedValue(session(data));
+    submitReviews.mockImplementationOnce(async (entries) => ({
+      saved: bulkSaved(entries.slice(0, 1)), failed: [{ itemId: data[1].itemId, error: "Synthetic batch failure" }],
+      notSent: [], warnings: [], cancelled: false,
+    })).mockImplementationOnce(async (entries) => ({ saved: bulkSaved(entries), failed: [], notSent: [], warnings: [], cancelled: false }));
+    const user = userEvent.setup(); render(<App />);
+    await screen.findByRole("button", { name: "Review Resource 0" });
+    await user.click(screen.getByRole("checkbox", { name: "Select current page" }));
+    await user.click(screen.getByRole("button", { name: "Bulk Keep" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("Existing comments are kept unchanged.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Apply Keep to 2 reviews" }));
+    await dialog.findByText(/1\/2 confirmed saved/);
+    await user.click(dialog.getByRole("button", { name: "Retry remaining 1 reviews" }));
+    expect(await dialog.findByText(/2\/2 confirmed saved/)).toBeInTheDocument();
+    const first = submitReviews.mock.calls[0][0], second = submitReviews.mock.calls[1][0];
+    expect(first.map((entry: { submission: { comment: string } }) => entry.submission.comment)).toEqual(["Keep this comment", "Keep that comment"]);
+    expect(second).toEqual([first[1]]);
+  });
+
+  it("shows a maker message and an advisory past target without disabling the response", async () => {
+    loadReviews.mockResolvedValue(session([review({ targetDate: "2000-01-01", instructions: "Please review because this campaign checks ownership." })]));
+    const user = userEvent.setup(); render(<App />);
+    await screen.findByRole("button", { name: "Review Synthetic app" });
+    expect(screen.getByText("Past target — response still welcome")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Select Synthetic app in/ })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Review Synthetic app" }));
+    expect(screen.getByText("Maker message")).toBeInTheDocument();
+    expect(screen.getByText("Please review because this campaign checks ownership.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^Keep/ })).toBeEnabled();
+    expect(screen.getByText(/guidance, not a response cutoff/)).toBeInTheDocument();
+  });
+
+  it("stops future batches without implying an in-flight batch was rolled back", async () => {
+    const data = rows(2); loadReviews.mockResolvedValue(session(data));
+    submitReviews.mockImplementation((_entries, options) => new Promise((resolve) => {
+      options.signal.addEventListener("abort", () => resolve({
+        saved: [], failed: [], notSent: data.map((item) => item.itemId), warnings: [], cancelled: true,
+      }), { once: true });
+    }));
+    const user = userEvent.setup(); render(<App />);
+    await screen.findByRole("button", { name: "Review Resource 0" });
+    await user.click(screen.getByRole("checkbox", { name: "Select current page" }));
+    await user.click(screen.getByRole("button", { name: "Bulk Keep" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Apply Keep to 2 reviews" }));
+    await user.click(await dialog.findByRole("button", { name: "Stop after current batch" }));
+    expect(await dialog.findByText(/Cancelled between batches/)).toBeInTheDocument();
+    expect(submitReviews.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(dialog.getByRole("button", { name: "Retry remaining 2 reviews" })).toBeEnabled();
+  });
+
   it("requires confirmation and lets an open-campaign response be edited from history", async () => {
     const user = userEvent.setup();
     submitReview.mockResolvedValue(accepted());

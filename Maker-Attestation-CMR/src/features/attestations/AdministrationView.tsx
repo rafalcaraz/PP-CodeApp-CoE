@@ -4,7 +4,7 @@ import {
   Field, Input, Select, Spinner, Tab, TabList, Table, TableBody, TableCell, TableHeader,
   TableHeaderCell, TableRow, Text, Title1, makeStyles, tokens,
 } from "@fluentui/react-components";
-import type { AttestationCampaignView, AttestationItemView } from "@ppcoe/attestation-contract";
+import { formatCampaignTargetDate, type AttestationCampaignView, type AttestationItemView } from "@ppcoe/attestation-contract";
 import { ErrorPane, LoadingPane } from "../../shared/Status";
 import { closeCampaign, loadCampaignItems, loadCampaigns, reopenReview } from "./data";
 import { choiceLabels, resourceLabel } from "./model";
@@ -117,6 +117,9 @@ export function AdministrationView({ initialCampaignId }: { initialCampaignId?: 
             }}>Close campaign</Button></div></div>
         <Text className={styles.secondary}>Snapshot captured {selected.capturedAt ? new Date(selected.capturedAt).toLocaleString() : "not yet"}.
           Expected assignments: {selected.expectedItems ?? "not captured"}. Preparing campaigns are not proof that all assignments were created.</Text>
+        <Text>Target date: {formatCampaignTargetDate(selected.targetDate)}. Advisory only; it does not close the campaign.</Text>
+        {selected.description && <><Text weight="semibold">Description (administrators only)</Text><Text className={styles.wrapped}>{selected.description}</Text></>}
+        {selected.instructions && <><Text weight="semibold">Maker message</Text><Text className={styles.wrapped}>{selected.instructions}</Text></>}
         <details><summary>Original query and scope</summary>
           <pre className={styles.code}>{selected.queryText || "No readable query was archived."}</pre>
           <pre className={styles.code}>{selected.scopeJson}</pre>

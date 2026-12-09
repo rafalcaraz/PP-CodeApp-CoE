@@ -8,7 +8,7 @@
     <ReferencingEntityName>msftcsa_AttestationItem</ReferencingEntityName>
     <ReferencedEntityName>msftcsa_AttestationCampaign</ReferencedEntityName>
     <CascadeAssign>NoCascade</CascadeAssign>
-    <CascadeDelete>Restrict</CascadeDelete>
+    <CascadeDelete>Cascade</CascadeDelete>
     <CascadeArchive>RemoveLink</CascadeArchive>
     <CascadeReparent>NoCascade</CascadeReparent>
     <CascadeShare>NoCascade</CascadeShare>

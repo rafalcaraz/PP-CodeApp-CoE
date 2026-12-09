@@ -1,6 +1,6 @@
 import { getClient } from "@microsoft/power-apps/data";
 import { getContext } from "@microsoft/power-apps/app";
-import { createAttestationRowsClient } from "@ppcoe/attestation-contract/crud";
+import { attestationContinuation, createAttestationRowsClient } from "@ppcoe/attestation-contract/crud";
 import { dataSourcesInfo } from "../../../.power/schemas/appschemas/dataSourcesInfo";
 
 const client = getClient(dataSourcesInfo);
@@ -19,14 +19,16 @@ export const attestation = createAttestationRowsClient({
   async list(table, options) {
     const result = await client.retrieveMultipleRecordsAsync<Record<string, unknown>>(table, {
       filter: options.filter, expand: options.expand, skipToken: options.page, maxPageSize: 200,
+      apply: options.apply, orderBy: options.orderBy,
+      select: options.select, top: options.top,
     });
     const rows = accepted(result);
     if (!Array.isArray(rows)) throw new Error("Dataverse did not return attestation rows.");
-    const nextPage = result.skipToken ?? (result.nextLink ? new URL(result.nextLink).searchParams.get("$skiptoken") : undefined);
-    if (result.nextLink && !nextPage) throw new Error("Dataverse returned an unsupported continuation link.");
+    const nextPage = result.skipToken || attestationContinuation(result.nextLink, table, options);
     return { rows, nextPage: nextPage ?? undefined };
   },
   async get(table, id) { return accepted(await client.retrieveRecordAsync<Record<string, unknown>>(table, id)); },
   async create(table, row) { accepted(await client.createRecordAsync(table, row)); },
   async update(table, id, changes) { accepted(await client.updateRecordAsync(table, id, changes)); },
+  async delete(table, id) { accepted(await client.deleteRecordAsync(table, id)); },
 });

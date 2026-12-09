@@ -1,161 +1,245 @@
-# Maker Attestation backbone
+# Maker Attestation tables
 
-Independent Dataverse solution **`MakerAttestation`**, publisher **`MicrosoftCSA`**,
-prefix **`msftcsa`**. Platform-generated unmanaged schema lives in `src/`.
-This is not part of either existing Code App solution or `code-apps.json`.
+The independent **MakerAttestation** Dataverse solution contains exactly two
+user-owned custom tables and two supplemental security roles. Both the CoE and
+native CMR apps use ordinary Dataverse reads, creates, updates and parent deletes.
+There is no custom C# assembly, custom API, workflow, business-rule automation,
+background worker or automatic user grant.
 
-**Normal Dataverse records.** Both clients use ordinary table creates, reads and
-updates. Synchronous table validation and two supplemental security roles protect
-assignments and responses. Makers can edit their current answers while a campaign
-is open; previous review cycles remain preserved.
-See [`backend/README.md`](backend/README.md) for the protocol, security model,
-build, registration and validation commands. No email, flow, query worker,
-canvas app or automatic user grants are included. CMR and CoE integration
-are separate consumers of these tables. Actual least-privilege multi-user
-and destination-consent validation remains necessary before distribution.
+## Tables and permissions
 
-## Two custom tables
+**Campaign** (`msftcsa_attestationcampaign`, entity set
+`msftcsa_attestationcampaigns`) is administrator-only. It stores title,
+maker-visible instructions, a separate administrator-only description, optional
+advisory target date, original query/scope, capture time, expected population,
+Preparing/Active/Closed/Failed phase and separate notification-request metadata.
 
-**Attestation Campaign** (`msftcsa_attestationcampaign`, entity set
-`msftcsa_attestationcampaigns`) is the administrator-controlled parent.
-**Attestation Item** (`msftcsa_attestationitem`, entity set
-`msftcsa_attestationitems`) stores one resource assignment and its response
-for one cycle. Reopening must create the next cycle in this same table,
-preserving previous answers; no separate recipient or response table is needed.
-Recipient groups and progress counts can be derived from current-cycle items.
-Makers receive user-level Item Read/Write and no parent access; safe parent
-context is copied onto assignments rather than exposing the campaign table.
+**Item** (`msftcsa_attestationitem`, entity set `msftcsa_attestationitems`)
+stores a captured resource assignment, its responsible maker, response and
+cycle. Assignments are owned by the resolved enabled Dataverse maker.
+The Maker role grants Basic Item Read/Write only, with no Campaign access or
+Item Create/Delete/Assign/Share privileges. The Administrator role grants
+organization-wide access to both tables. Roles are not assigned automatically.
+App sharing does not grant Dataverse permissions. Verify least-privilege
+access separately; a System Administrator test does not prove maker isolation.
 
-Both tables are user/team owned. Dataverse supplies their primary GUIDs,
-ownership and creation/modification timestamps. Built-in users and ownership
-relationships do not add custom business tables.
+Native Dataverse ownership and effective roles enforce which rows a caller can
+read/write. App filters and role labels do not grant access. A user with broader
+roles may have broader effective access.
 
-### Campaign columns
+The app's response-only editing, phase checks, immutable-looking snapshots,
+current/history markers and response metadata are **application behavior**,
+not server-enforced column restrictions. A direct API caller with Item Write
+can edit writable columns on rows they can access. Administrators may also use
+standard Dataverse CRUD outside the apps, including deleting an individual
+Item if their native role permits it. Do not describe this model as a
+tamper-proof compliance archive.
+
+## App-managed operations
+
+The shared row client in `packages/attestation-contract/src/crud.ts`:
+
+- Validates the explicit inventory snapshot and creates a Preparing campaign.
+- Resolves captured owners to enabled interactive Dataverse users; creates
+  owned assignments with copied safe campaign context and deterministic
+  SHA-256 assignment keys.
+- Verifies the complete population, activates the header, then updates maker
+  context. Failed/partial creation is recheckable using the same request ID.
+- Saves Keep/Retire/Not mine, comment, submission key, app-reported response time
+  and a fresh response revision; clears previous observation state.
+- Closes the assignment context and campaign with separate verified updates.
+- Reopens by creating a successor cycle and marking the previous one historical;
+  retries find the same successor instead of generating another.
+- Stores administrator observations separately from choices/comments/snapshots.
+- Requests one Campaign Delete; native relationship cascading removes its Items.
+
+These are separate requests, not a cross-row transaction. In-progress lifecycle
+changes can be partial; errors must remain visible and retryable. Concurrent
+direct API writers can bypass application conventions. Native `createdby`,
+`createdon`, `modifiedby` and `modifiedon` retain their platform meanings;
+app-reported response/observation metadata is not equivalent to those audit fields.
+The clients do not write the SubmittedBy lookup when makers save, so ordinary
+responses do not require new Append/AppendTo grants.
+
+## Storage contract
+
+Campaign request keys and Item `(campaign, assignmentkey, cycle)` are native
+alternate keys. The latter prevents duplicate cycles, not multiple current
+markers across separate requests. Existing query-request headers remain
+unexecuted archives; no worker reruns the original query or expands assignments.
+
+Safe campaign title/instructions/target date/phase are copied to Items because makers do not
+read the parent table. Original query text and provenance remain on Campaign.
+Existing instructions remain the **maker message**, never private notes.
+`msftcsa_description` is a separate Campaign-only memo (20,000 characters).
+`msftcsa_targetdate` on Campaign and `msftcsa_campaigntargetdate` on Item are
+optional native **DateOnly** columns. Dates guide action; past dates do not
+prevent responses, close campaigns or start jobs.
+
+### Maker outreach and user-owned flows
+
+The creation handoff can copy ready maker addresses, a spreadsheet-safe recipient
+table and excluded resources. The campaign workspace resolves only captured
+current-assignment identities, on explicit request. Missing users, disabled
+accounts, missing/invalid reported mail and duplicate addresses need review;
+there is no UPN fallback. Creation exclusions are not retroactively reconstructed
+from current assignments or durably archived by this contact list.
+
+**Notify makers (placeholder)** sends no email. After confirmation it performs
+one ordinary Campaign update with these optional columns, then verifies it:
+
+| Logical name | Native type / limit | Meaning |
+|---|---|---|
+| `msftcsa_notificationstatus` | Text, 40 | App writes `requested`, never `sent` |
+| `msftcsa_notificationrequestkey` | Text, 36 | New GUID for each explicit request; the same key is retained for retries |
+| `msftcsa_notificationrequestedon` | Date and time | App-reported request time, not delivery evidence |
+| `msftcsa_notificationrecipients` | Memo, 1,000,000 | Versioned JSON snapshot of the resolved recipient subset and maker-safe context |
+
+This state is independent of campaign phase. It does not close the campaign or
+block responses. No flow is installed or enabled. An administrator may choose
+to build a Power Automate flow with a suitably authorized Dataverse connection:
+
+1. Trigger on Campaign updates selecting **only**
+   `msftcsa_notificationrequestkey`; require notification status `requested`.
+2. Read the Campaign and deduplicate by its ID plus request key in the flow's own
+   durable processing facility before performing external actions; this solution
+   does not add another table for that purpose. Serializing the
+   trigger alone is not deduplication. Recheck that the key still matches.
+3. Parse `msftcsa_notificationrecipients` as the version-1 contract below and
+   iterate its `recipients`. A snapshot can intentionally exclude unresolved
+   contacts; it is not proof every campaign maker was notified.
+4. To prepare each maker's resource list, list Items with
+   `_msftcsa_campaign_value eq <campaign-guid> and msftcsa_iscurrent eq true and
+   msftcsa_responsibleobjectkey eq '<recipient-object-guid>'`.
+   Enable connector pagination where necessary. These are stored assignments;
+   **do not rerun the original query to determine recipients or expand scope**.
+5. If technical context is needed, read `msftcsa_querydefinition` (the archived
+   authored definition, bound clauses and initial Options), `msftcsa_querytext`
+   (readable query), `msftcsa_sourcescope` and `msftcsa_capturediso` from that
+   administrator-only Campaign. Do not copy private query/description into maker
+   email merely because the flow can read them.
+6. Optionally write the flow's own `handled`/failure status without changing the
+   request key. Keep actual sends, delivery evidence and retries in the flow's
+   own records; the app's request time is not a mail receipt. A newer request
+   supersedes these latest-request fields, so copy the selected snapshot into
+   the flow's own run before processing and avoid overwriting a newer key.
+
+For example, the recipient memo contains:
+
+```json
+{
+  "schemaVersion": 1,
+  "requestId": "11111111-1111-4111-8111-111111111111",
+  "campaignId": "22222222-2222-4222-8222-222222222222",
+  "campaignTitle": "Review captured resources",
+  "makerMessage": "Please review whether these resources are still needed.",
+  "targetDate": "2027-01-31",
+  "makerLink": null,
+  "recipients": [
+    {
+      "objectId": "33333333-3333-4333-8333-333333333333",
+      "displayName": "Example maker",
+      "email": "maker@example.invalid"
+    }
+  ]
+}
+```
+
+`targetDate` and `makerLink` may be null. Email addresses use reported directory
+mail, not UPN guesses. The app validates GUIDs, duplicate identities/addresses,
+HTTPS links and storage limits; it does not claim directory snapshots stay
+current forever. The original query is referenced by `campaignId`, not duplicated
+into the recipient memo or maker-visible Item. Ordinary makers have no Campaign
+read privilege; this integration is for an authorized administrator/flow owner,
+not a reason to broaden maker access. Request fields and snapshots are
+app-managed latest state, not server-immutable history or an exactly-once queue.
+
+### Bulk maker responses
+
+CMR selection is independent of its 25-row display pages. An explicit action
+can select all matching editable reviews, then confirm Keep, Retire or Not mine.
+Retire records an intention only; it deletes neither resource nor assignment.
+Individual comments are preserved unless the maker explicitly chooses one
+common replacement.
+
+The existing Dataverse connector's native `$batch` changesets carry up to 50
+conditional PATCH operations with row ETags per request. Each changeset is a
+transaction, not the entire multi-batch selection. Selected rows are preflighted
+and read back in grouped requests. Closed/history/foreign/changed rows are not
+blindly overwritten. The UI distinguishes verified saves, failures and unsent
+reviews, retaining request identities for safe retry. Cancellation stops later
+batches; it does not undo an in-flight batch. Unsupported transport fails
+explicitly rather than silently reverting to one write request per review.
+
+The latest non-sensitive observation uses these Item columns:
 
 | Logical name | Type / limit | Purpose |
 |---|---|---|
-| `msftcsa_name` | Text, 200 | Campaign title |
-| `msftcsa_instructions` | Multiline text, 20,000 | Maker instructions |
-| `msftcsa_requestkey` | Text, 36 | Idempotent creation request GUID; unique alternate key |
-| `msftcsa_tenantkey` | Text, 36 | Inventory tenant GUID, not an authorization grant |
-| `msftcsa_sourcescope` | Multiline text, 20,000 | Serialized explicit all/selected environment scope |
-| `msftcsa_querydefinition` | Multiline text, 1,048,576 | Versioned original-query archive described below |
-| `msftcsa_querytext` | Multiline text, 100,000 | Readable KQL copy for administrator review |
-| `msftcsa_populationmode` | Choice, business required | `AppSnapshot` = `937670000`; `QueryRequest` = `937670001` |
-| `msftcsa_capturedon` | Date and time, optional | Actual inventory snapshot time, not request creation time |
-| `msftcsa_capturediso` | Text, 24, optional | Exact canonical UTC capture string; preserves milliseconds lost by native DateTime storage and makes immutable request retries exact |
-| `msftcsa_selectedsubset` | Yes/no | Items are an explicitly selected subset of complete results |
-| `msftcsa_phase` | Choice | Preparing = `937670000`; Active = `937670001`; Closed = `937670002`; Failed = `937670003` |
-| `msftcsa_expecteditems` | Whole number, optional, 0..2,147,483,647 | Expected unique item count, once known |
-| `msftcsa_schemaversion` | Positive whole number | Version of the persisted campaign contract |
+| `msftcsa_retirementobservation` | Memo, 2,000 | State/source/reason/time/app actor/cycle/response revision JSON |
+| `msftcsa_retirementstate` | Text, 20 | Queryable outcome |
+| `msftcsa_responserevision` | Text, 36 | Fresh app-generated response edit identity |
+| `msftcsa_observedresponserevision` | Text, 36 | Response revision the saved observation checked |
 
-### Item columns
+Makers saving through the apps reset observation fields atomically with the
+answer. Observation writes re-read the current response and verify the exact
+saved receipt. Grouped outcome reads include only observations whose recorded
+revision still matches the response; stale or legacy NULL state is Not checked.
+These checks do not prevent an authorized direct API caller from forging
+app-managed fields. Grouped reads are not a transactional multi-request snapshot.
 
-| Logical name | Type / limit | Purpose |
-|---|---|---|
-| `msftcsa_name` | Text, 200 | Item title |
-| `msftcsa_campaign` | Required Campaign lookup | Parent; delete is restricted while items reference it |
-| `msftcsa_assignmentkey` | Text, 64 | Stable backend-derived assignment identity |
-| `msftcsa_cycle` | Positive whole number | Response cycle |
-| `msftcsa_iscurrent` | Yes/no | Current cycle marker; must be backend controlled |
-| `msftcsa_environmentkey` | Text, 50 | Environment GUID or `Default-<GUID>` |
-| `msftcsa_environmentname` | Text, 200 | Display snapshot |
-| `msftcsa_resourcetype` | Text, 100 | Canonical inventory resource type |
-| `msftcsa_resourceidentifier` | Text, 2,000 | Resource identifier within its tenant/environment/type |
-| `msftcsa_resourcename` | Text, 400 | Display snapshot |
-| `msftcsa_responsibleobjectkey` | Text, 36 | Assigned owner's Entra object GUID |
-| `msftcsa_decision` | Optional choice | Keep = `937670000`; Retire = `937670001`; NotMine = `937670002`; unset = unanswered |
-| `msftcsa_comment` | Multiline text, 10,000 | Response comment |
-| `msftcsa_submissionkey` | Text, 36 | Accepted submission request GUID |
-| `msftcsa_submittedon` | Optional date and time | Backend-derived acceptance time |
-| `msftcsa_submittedby` | Optional system-user lookup | Backend-derived respondent; removing the user clears the lookup |
-| `msftcsa_campaigntitle` | Text, 200 | Safe campaign title copied onto the assignment |
-| `msftcsa_campaigninstructions` | Multiline text, 20,000 | Safe maker instructions copied onto the assignment |
-| `msftcsa_campaignphase` | Whole number | Campaign phase option value copied for maker display |
+Reconciliation is read-only against captured resource IDs. Inventory absence is
+not proof of deletion. Campaign deletion NEVER deletes underlying apps, agents,
+flows or sites. Parent/child absence is verified after Delete; asynchronous
+cascade jobs may remain pending or fail partially. Native audit, recycle-bin
+and retention policies still apply.
 
-The Item alternate key is `(msftcsa_campaign, msftcsa_assignmentkey,
-msftcsa_cycle)`. This prevents duplicate assignment cycles, but does not by itself
-guarantee one current cycle. Normal Create/Update validation controls new
-cycles and rejects response updates to previous cycles or closed campaigns.
-Current responses are editable while their campaign is Active.
-Lookup navigation properties are case-sensitive: `msftcsa_Campaign` and
-`msftcsa_SubmittedBy`.
+## Upgrade and verification
 
-## Original query and future automation
+**Version 2.0 is a coordinated upgrade with CoE 1.4 and the CMR source from
+the same release.** It removes the legacy custom API, C# assembly and guard
+steps. Older maker apps and CoE writers can depend on their automatic
+ownership/context/stamping behavior and must not keep writing after cutover.
+Schedule a maintenance window, preserve a recovery package and data backup,
+and upgrade the managed backend with **stage-and-upgrade**, not an update that
+leaves removed components installed. Then deploy both compatible frontends,
+retaining each destination app identity and connection bindings. Never
+uninstall the solution to remove old components: that can delete campaign data.
+The CoE ZIP does not include this backend or deploy the native maker app.
 
-Serialize the `QueryProvenance` contract from
-[`packages/attestation-contract`](../../packages/attestation-contract/README.md)
-into `msftcsa_querydefinition`. It preserves:
+Confirm the exact environment and existing solution. Before changing it, take a
+private unmanaged solution backup and retain the compatible deployed frontend
+artifact. Apply additive schema through supported Dataverse metadata APIs in
+this solution, then export/unpack the actual platform definitions.
 
-- The original authored definition as an exact JSON string.
-- The bound executable `QueryResources` clauses as an exact JSON string.
-- Initial paging options (`Top`, `Skip: 0`, `SkipToken: ""`), not a continuation.
-- Readable KQL, provider identity and archive schema version.
+When migrating a legacy C# installation, coordinate both clients with removal
+of only its obsolete attestation Custom API, processing steps/types and assembly.
+Do not uninstall the solution, delete either table or discard existing data.
+Do not remove the legacy server implementation while a deployed client still
+depends on its automatic ownership/context/stamping behavior.
 
-Store `scope` separately in `msftcsa_sourcescope` and the inventory tenant in
-`msftcsa_tenantkey`. Copy the archive's KQL into `msftcsa_querytext`; it is a
-convenience view, not an independently editable executable source of truth.
-The eventual launcher must capture the definition and clauses from the run
-that produced its results, not from an editor changed afterward.
+**Legacy writer compatibility:** this applies to both the maker app and CoE,
+not just CMR. Older published CoE campaign creation, close and reopen actions
+also depended on the removed server implementation. Existing campaign reads
+may still work, but that does not make those clients compatible writers.
+After backend cutover, use only a frontend revision containing the ordinary-CRUD
+orchestration. During local migration testing, use the matching current CoE
+Local Play client; do not use a still-published legacy CoE for administration
+writes. Publishing an updated CoE requires separate authorization and is not
+performed by upgrading the tables or maker app.
 
-The two population paths are intentionally distinct:
+No signing key, compiler or plug-in registration is required for this model.
+Native solution exports contain schema and roles, not campaign data or
+frontend deployments. Frontend deployment, solution export and cloud mutation
+each require their appropriate explicit authorization.
 
-| Path | Parent at creation | Population responsibility |
-|---|---|---|
-| `AppSnapshot` | Complete capture time/count, actual scope and selection | CoE supplies the already-observed, allowlisted item snapshots; no query rerun |
-| `QueryRequest` | Original query and scope; capture time/count remain unset | A future authorized worker executes the query, verifies complete results and creates items |
-
-Leave a new parent in **Preparing** until its expected items and required access
-grants are verified. Neither population mode starts work by itself: **there is
-no worker or trigger in this solution**. Request creation time is Dataverse's
-`createdon`; do not invent a capture time or use zero to mean "not queried yet."
-A completed query with no results is different from an unexecuted request.
-The implemented backend stages and activates AppSnapshot campaigns only;
-QueryRequest headers are archived without fabricated result metadata.
-
-When automation is implemented, it must explicitly claim an eligible
-`QueryRequest` in Preparing using concurrency control, not execute on every
-campaign edit. Validate the archived definition/clauses with the existing query
-engine, authorized tenant/scope and resource-assignment rules before execution.
-Follow all pages with both the continuation token and cumulative skip offset;
-partial/failed or aggregate-only results cannot establish complete assignments.
-Retry the same request and assignment-cycle identities rather than duplicating
-parents or children, and do not activate incomplete campaigns.
-
-Keep the original query and assigned snapshots unchanged once activated. A later
-query run may return different resources/owners; it must not silently replace
-the evidence underlying existing responses. Administrative reopen is an
-explicit new response cycle, not an implicit inventory rerun.
-
-Queries can contain private literals and tenant-wide scope. Keep the parent
-administrator-only and expose only safe context alongside each maker's
-authorized items. Archive parsing is not execution approval, access control,
-proof of inventory completeness or a server-side immutability mechanism.
-Those server-side access checks live in the ordinary table pipelines.
-Table business-required settings are not a replacement for API validation.
-Retire is an answer only; nothing here deletes or retires resources.
-
-## Source and packaging
-
-The source contains definitions, not campaign/item rows, connection bindings or
-destination URLs. Keep exports, configuration and real query/resource captures
-outside source control. Resolve the destination's connections and permissions
-privately. Do not reuse the existing Code App publish/package adapters for CMR.
-
-Offline checks, from the repository root:
+Offline checks:
 
 ```powershell
-npm --prefix packages\attestation-contract ci
 npm --prefix packages\attestation-contract test
 npm --prefix packages\attestation-contract run typecheck
 python -m unittest discover -s scripts -p test_attestation_schema.py
-pac solution pack --zipfile <private-output>\MakerAttestation.zip --folder solution\maker-attestation\src --packagetype Unmanaged
 ```
 
-This packs the schema and exported backend components, not a complete end-user
-attestation application or a verified managed release. Destination import,
-consent and real ordinary-maker access still need verification before distribution.
-CMR provisioning additionally requires an administrator-approved environment
-with CLI creation enabled (`ManagedApps_AppCreationFromCLI`) and a supported
-repository/artifact policy. A CMR app is not a Code App, and a canvas/SharePoint
-alternative has separate hosting, permissions and licensing requirements.
+Use clearly identified, separately approved synthetic rows for live lifecycle
+tests and clean up only those exact rows. Verify maker access with a genuinely
+least-privilege account before broader distribution.

@@ -1,13 +1,10 @@
-import { rowsToCsv } from "../../../utils/csv";
+import { rowsToCsv, spreadsheetText } from "../../../utils/csv";
+export { spreadsheetText } from "../../../utils/csv";
 import { RESOURCE_FAMILIES, resourceFamily, type Relationship, type ResearchResource, type ResourceFamily } from "./model";
 import { configuredEmailColumns, familyDetailColumns, type ResearchViews } from "./resourceColumns";
 
 export const EMAIL_PREVIEW_LIMIT = 15;
 export const DEFAULT_MESSAGE = "Please help us confirm which resources are still needed. If you need help reviewing or transferring any of them, please contact us.";
-export function spreadsheetText(value: string) {
-  const first = Array.from(value).find((character) => character.charCodeAt(0) > 32 && character.trim() !== "");
-  return (first && "=+-@".includes(first)) || ["\t", "\r", "\n"].includes(value[0]) ? `'${value}` : value;
-}
 export function friendlyRows(resources: ResearchResource[], views: ResearchViews = {}) {
   const safe = spreadsheetText;
   if (Object.keys(views).length) {

@@ -3,6 +3,7 @@ import { rowsToCsv } from "../../../utils/csv";
 import { GUID, normalizeGuid, resourceFamily, type ResearchResource } from "./model";
 import { configuredEmailColumns, type ResearchViews } from "./resourceColumns";
 import { spreadsheetText } from "./followup";
+import { makerContactIssue } from "../../../data/attestationOutreach";
 
 export interface MakerAppearance {
   id: string;
@@ -44,10 +45,7 @@ export function identityIssue(outcome?: IdentityOutcome): string | undefined {
   if (!outcome || outcome.status === "pending") return "Identity lookup pending";
   if (outcome.status === "failed") return `Identity lookup failed: ${outcome.error}`;
   if (outcome.status === "missing") return "Could not locate a current user; object type is unknown";
-  if (outcome.user.enabled === false) return "Known disabled account - review required";
-  const mail = outcome.user.mail?.trim();
-  if (!mail) return "No reported mail address - no UPN fallback";
-  if (!/^[^\s@,;<>\r\n]+@[^\s@,;<>\r\n]+\.[^\s@,;<>\r\n]+$/.test(mail)) return "Invalid reported mail address";
+  return makerContactIssue(outcome.user);
 }
 export function duplicateMailIds(groups: MakerAppearance[], results: IdentityResults): Set<string> {
   const addresses = new Map<string, string[]>();

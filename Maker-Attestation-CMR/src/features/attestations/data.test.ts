@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { loadCampaigns, loadReviews, submitReview } from "./data";
+import { loadCampaigns, loadReviews, submitReview, submitReviews } from "./data";
 
-const { getUser, identity, mine, submit, campaigns } = vi.hoisted(() => ({
-  getUser: vi.fn(), identity: vi.fn(), mine: vi.fn(), submit: vi.fn(), campaigns: vi.fn(),
+const { getUser, identity, mine, submit, campaigns, checkSchema, submitMany } = vi.hoisted(() => ({
+  getUser: vi.fn(), identity: vi.fn(), mine: vi.fn(), submit: vi.fn(), campaigns: vi.fn(), checkSchema: vi.fn(), submitMany: vi.fn(),
 }));
 vi.mock("@microsoft/managed-apps/auth", () => ({ getUser }));
-vi.mock("../../shared/attestation", () => ({ attestation: { identity, mine, submit, campaigns } }));
+vi.mock("../../shared/attestation", () => ({ attestation: { identity, mine, submit, campaigns, checkSchema, submitMany } }));
 const objectId = "00000000-0000-0000-0000-000000000001";
 const tenantId = "00000000-0000-0000-0000-000000000002";
 const userId = "00000000-0000-0000-0000-000000000003";
@@ -17,6 +17,7 @@ beforeEach(() => {
   getUser.mockResolvedValue({ fullName: "Example maker", objectId, tenantId });
   identity.mockResolvedValue({ userId, objectId, displayName: "Example maker", canAdminister: false });
   mine.mockResolvedValue([]);
+  checkSchema.mockResolvedValue(undefined);
 });
 
 it("detects the native signed-in user and loads only the server's mine operation without a supplied user filter", async () => {
@@ -24,7 +25,17 @@ it("detects the native signed-in user and loads only the server's mine operation
   expect(getUser).toHaveBeenCalledTimes(1);
   expect(identity).toHaveBeenCalledTimes(1);
   expect(mine).toHaveBeenCalledWith(userId);
+  expect(checkSchema).toHaveBeenCalledWith(false);
   expect(identity.mock.invocationCallOrder[0]).toBeLessThan(mine.mock.invocationCallOrder[0]!);
+});
+it("rechecks the host/connection identity once before the true bulk data path", async () => {
+  submitMany.mockResolvedValue({ saved: [], failed: [], notSent: [], warnings: [], cancelled: false });
+  await submitReviews([]);
+  expect(submitMany).toHaveBeenCalledWith([], {});
+  expect(identity).toHaveBeenCalledOnce();
+  identity.mockResolvedValueOnce({ userId, objectId: tenantId, canAdminister: false });
+  await expect(submitReviews([])).rejects.toThrow("not using your signed-in account");
+  expect(submitMany).toHaveBeenCalledTimes(1);
 });
 
 it("fails closed when the host identity is missing or the Dataverse connection belongs to another account", async () => {

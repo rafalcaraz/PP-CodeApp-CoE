@@ -1,5 +1,16 @@
 # Maker Attestation — Copilot Managed Runtime
 
+The app uses ordinary Dataverse CRUD, the two attestation tables and native
+record permissions. No custom C#, custom API, workflow or extra automation is
+required. See the [table guide](../solution/maker-attestation/README.md) for
+storage and the limits of app-managed lifecycle rules.
+
+For the 2.0 attestation release, use the matching **MakerAttestation 2.0**
+backend and **CoE 1.4** campaign writer. Upgrade the backend and both clients
+together; the legacy custom API/C# runtime is removed. Follow the
+[coordinated upgrade guidance](../solution/maker-attestation/README.md#upgrade-and-verification)
+before replacing a 1.x deployment.
+
 A separate maker-response app, not a Power Apps Code App. It uses the native
 Managed Apps SDK and the **MakerAttestation** Dataverse solution in
 [`solution/maker-attestation`](../solution/maker-attestation/README.md).
@@ -100,7 +111,7 @@ administrator connection is used to choose the maker.
 The same app opens **Administration** for users with the System Administrator
 or Maker Attestation Administrator role, including team-inherited roles, with
 **My reviews** still available. The role lookup selects the experience only;
-Dataverse privileges and table validation authorize every actual operation.
+Dataverse privileges authorize every actual operation.
 Administrators can inspect campaigns, current response totals, pending
 assignments, decisions, comments, timestamps, responsible identities and previous
 cycles. They can explicitly reopen a review or close a campaign. Ordinary makers
@@ -108,19 +119,48 @@ do not load administrative data. Dataverse authorizes every operation; the
 authority is not granted by a display name, email or a client-side role flag,
 and the app never assigns a role.
 
-Normal Dataverse row security enforces assignment ownership. The backend remains
-the authorization boundary; hiding rows in React is not access control.
+My reviews supports current-page selection and explicit **select all matching**
+across display pages, followed by confirmed bulk Keep, Retire or Not mine.
+Retire means an intention, not resource deletion. The default preserves each
+review's comment; replacing all selected comments requires an explicit option.
+The existing Dataverse connector performs conditional native changesets of up
+to 50 reviews, rather than a client-side loop of individual update requests.
+Progress distinguishes verified saves, failed and unsent reviews. Retry uses
+the same frozen request identities; Stop prevents later batches but cannot undo
+one already in flight. A multi-batch selection is not one global transaction.
+
+Each review shows its maker message and optional advisory target date, including
+due/overdue filtering. A past date never disables an otherwise editable review.
+The separate admin description stays on the Campaign and is not copied into
+maker assignments. Expanded contact handoff and notification-request controls
+live in the CoE campaign workspace; this app does not send email or install flows.
+
+Normal Dataverse row security enforces assignment ownership; hiding rows in
+React is not access control.
 Keep, Retire and Not mine are recorded decisions, not resource mutations.
 An explicit confirmation is required. Makers can update their current response
-while the campaign is open; closing a campaign prevents further edits.
+while the campaign is open; the app disables further responses after closure.
 Reopening creates a new cycle while preserving the previous response.
+
+Phase, current/history, snapshot and response-field restrictions are app
+conventions, not server-enforced column restrictions. Direct API callers with
+Item Write can edit writable fields on rows they can access. Response time and
+observation provenance are app-managed metadata; Dataverse ModifiedBy/ModifiedOn
+remain native audit fields. The app does not set the SubmittedBy lookup when a
+maker saves and does not require additional maker Append/AppendTo privileges.
 
 Retries reuse the same request ID and response payload after an ambiguous
 failure. Refresh or reopen the app to verify persisted results.
 
-Both apps use ordinary Dataverse creates, reads and updates. They do not invoke
-the legacy `msftcsa_Attestation` Custom API. Deploy the updated backend and
-user-level Item Read/Write maker role before deploying these clients.
+Both apps use ordinary Dataverse creates, reads and updates. Install the matching
+schema and existing user-level Item Read/Write maker role before using them.
+When migrating a legacy C# installation, coordinate both frontend versions with
+removal of its obsolete Custom API/assembly/steps; do not uninstall the solution
+or delete its tables/data.
+The same migration requirement applies to CoE's campaign create/close/reopen
+actions. An old published CoE is not a compatible writer merely because campaign
+reads still work; use the current matching Local Play client until CoE is
+separately upgraded. Deploying this maker app does not publish CoE.
 
 An optional `campaignId` launch hint narrows the view only when the host forwards
 it to the app URL. It never grants access. Without a forwarded hint, the maker
