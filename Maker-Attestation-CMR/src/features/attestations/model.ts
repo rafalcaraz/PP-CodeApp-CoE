@@ -15,6 +15,20 @@ const resourceLabels: Record<AttestationResourceType, string> = {
 export const choiceLabels: Record<AttestationChoice, string> = { keep: "Keep", retire: "Retire", "not-mine": "Not mine" };
 export const resourceLabel = (type: AttestationResourceType) => resourceLabels[type];
 
+export const resourceGroups = { agents: "Agents", apps: "Apps", flows: "Flows", sites: "Power Pages" };
+const resourceGroupByType: Record<AttestationResourceType, keyof typeof resourceGroups> = {
+  "microsoft.powerapps/canvasapps": "apps",
+  "microsoft.powerapps/modeldrivenapps": "apps",
+  "microsoft.powerapps/codeapps": "apps",
+  "microsoft.powerapps/apps": "apps",
+  "microsoft.powerautomate/cloudflows": "flows",
+  "microsoft.powerautomate/agentflows": "flows",
+  "microsoft.powerautomate/m365agentflows": "flows",
+  "microsoft.copilotstudio/agents": "agents",
+  "microsoft.powerpages/sites": "sites",
+};
+export const resourceGroup = (type: AttestationResourceType) => resourceGroupByType[type];
+
 export function campaignFromLocation(location: Pick<Location, "search" | "hash">): string | undefined {
   const id = new URLSearchParams(location.search).get("campaignId") ??
     new URLSearchParams(location.hash.replace(/^#/, "")).get("campaignId");

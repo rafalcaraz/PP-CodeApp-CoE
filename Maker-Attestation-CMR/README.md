@@ -121,6 +121,12 @@ and the app never assigns a role.
 
 My reviews supports current-page selection and explicit **select all matching**
 across display pages, followed by confirmed bulk Keep, Retire or Not mine.
+The **Resource type** filter defaults to **All types** and groups captured
+resources into **Agents**, **Apps** (canvas, model-driven, code and other apps),
+**Flows** (cloud and agent flows), and **Power Pages**. It works with search and
+target-date filters in both To review and History. Changing a filter returns to
+the first page and clears selection; select all matching includes only editable
+reviews in the filtered scope, across display pages.
 Retire means an intention, not resource deletion. The default preserves each
 review's comment; replacing all selected comments requires an explicit option.
 The existing Dataverse connector performs conditional native changesets of up

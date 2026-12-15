@@ -41,6 +41,83 @@ beforeEach(() => {
 });
 
 describe("maker reviews", () => {
+  it("groups every supported resource type under Agents, Apps, Flows or Power Pages", async () => {
+    const types: AttestationItemView["resourceType"][] = [
+      "microsoft.powerapps/canvasapps", "microsoft.powerapps/modeldrivenapps", "microsoft.powerapps/codeapps",
+      "microsoft.powerapps/apps", "microsoft.powerautomate/cloudflows", "microsoft.powerautomate/agentflows",
+      "microsoft.powerautomate/m365agentflows", "microsoft.copilotstudio/agents", "microsoft.powerpages/sites",
+    ];
+    loadReviews.mockResolvedValue(session(rows(types.length).map((item, index) => ({ ...item, resourceType: types[index] }))));
+    const user = userEvent.setup(); render(<App />);
+    const filter = await screen.findByRole("combobox", { name: "Resource type" });
+    expect(filter).toHaveValue("all");
+    const names = () => screen.getAllByRole("button", { name: /^Review Resource/ }).map((button) => button.getAttribute("aria-label"));
+    expect(names()).toHaveLength(9);
+    for (const [group, indices] of [
+      ["Agents", [7]], ["Apps", [0, 1, 2, 3]], ["Flows", [4, 5, 6]], ["Power Pages", [8]],
+    ] as const) {
+      await user.selectOptions(filter, group);
+      expect(names()).toEqual(indices.map((index) => `Review Resource ${index}`));
+    }
+    await user.selectOptions(filter, "All types");
+    expect(names()).toHaveLength(9);
+    expect(loadReviews).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets the page and selection when the type changes and bulk-selects only that type across pages", async () => {
+    const data = rows(32).map((item, index) => index < 30 ? item : {
+      ...item, resourceType: "microsoft.powerautomate/cloudflows" as const,
+    });
+    loadReviews.mockResolvedValue(session(data));
+    submitReviews.mockImplementation(async (entries) => ({ saved: bulkSaved(entries), failed: [], notSent: [], warnings: [], cancelled: false }));
+    const user = userEvent.setup(); render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Resource 31 in Example environment, cycle 1" }));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Resource type" }), "Apps");
+    expect(screen.getByText("0 selected")).toBeInTheDocument();
+    expect(screen.getByText(/30 matching reviews · Page 1 of 2/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review Resource 0" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bulk Keep" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Select all 30 matching current reviews" }));
+    await user.click(screen.getByRole("button", { name: "Bulk Keep" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Apply Keep to 30 reviews" }));
+    await dialog.findByText(/30\/30 confirmed saved/);
+    expect(submitReviews.mock.calls[0][0].map((entry: { before: AttestationItemView }) => entry.before)).toEqual(data.slice(0, 30));
+  });
+
+  it("combines type, search and date filters in both tabs and explains a filtered empty result", async () => {
+    const data = rows(6).map((item, index) => ({
+      ...item, resourceName: index === 5 ? "Beta" : `Alpha ${index}`, targetDate: index === 2 ? "2999-01-01" : "2000-01-01",
+      resourceType: index === 0 || index === 4 ? "microsoft.powerapps/canvasapps" as const : "microsoft.powerautomate/cloudflows" as const,
+      choice: index === 3 || index === 4 ? "keep" as const : null,
+    }));
+    loadReviews.mockResolvedValue(session(data));
+    const user = userEvent.setup(); render(<App />);
+    const filter = await screen.findByRole("combobox", { name: "Resource type" });
+    await user.selectOptions(filter, "Flows");
+    await user.type(screen.getByRole("textbox", { name: "Find a resource" }), "Alpha");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Target date" }), "Past target date");
+    expect(screen.getByRole("button", { name: "Review Alpha 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review Alpha 0" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review Alpha 2" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review Beta" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "History (2)" }));
+    expect(screen.getByRole("button", { name: "View Alpha 3" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View Alpha 4" })).not.toBeInTheDocument();
+    await user.selectOptions(filter, "Apps");
+    expect(screen.getByRole("button", { name: "View Alpha 4" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "To review (4)" }));
+    await user.selectOptions(filter, "Agents");
+    expect(screen.getByText("No matching resources")).toBeInTheDocument();
+    expect(screen.getByText("Try another resource type or target date, or change your search.")).toBeInTheDocument();
+    expect(screen.queryByText("You are up to date")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bulk Keep" })).toBeDisabled();
+    expect(loadReviews).toHaveBeenCalledTimes(1);
+    expect(submitReviews).not.toHaveBeenCalled();
+  });
+
   it("opens a separate resource destination without selecting a review, submitting or losing its draft", async () => {
     loadReviews.mockResolvedValue(session([review({ resourceId: "11111111-1111-4111-8111-111111111111" })]));
     const user = userEvent.setup(); render(<App />);
@@ -174,6 +251,7 @@ describe("maker reviews", () => {
     await user.click(screen.getByRole("button", { name: "Bulk Keep" }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Apply Keep to 2 reviews" }));
+    expect(screen.getByLabelText("Resource type")).toBeDisabled();
     await user.click(await dialog.findByRole("button", { name: "Stop after current batch" }));
     expect(await dialog.findByText(/Cancelled between batches/)).toBeInTheDocument();
     expect(submitReviews.mock.calls[0][1].signal.aborted).toBe(true);

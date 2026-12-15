@@ -11,7 +11,7 @@ import { ResponseDrawer } from "./ResponseDrawer";
 import { ResourceLink } from "./ResourceLink";
 import { AdministrationView } from "./AdministrationView";
 import { BulkResponseDialog } from "./BulkResponseDialog";
-import { campaignFromLocation, choiceLabels, resourceLabel } from "./model";
+import { campaignFromLocation, choiceLabels, resourceGroup, resourceGroups, resourceLabel } from "./model";
 const pending = (item: AttestationItemView) => item.isCurrent && item.choice === null && item.campaignPhase === "active";
 const editable = (item: AttestationItemView) => item.isCurrent && item.campaignPhase === "active";
 const PAGE_SIZE = 25;
@@ -51,6 +51,7 @@ export function AttestationsView() {
   const [tab, setTab] = useState("pending");
   const [workspace, setWorkspace] = useState("administration");
   const [search, setSearch] = useState("");
+  const [resourceFilter, setResourceFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all"), [page, setPage] = useState(0);
   const [selection, setSelection] = useState(new Set<string>());
   const [bulk, setBulk] = useState<{ items: AttestationItemView[]; choice: AttestationChoice }>();
@@ -80,10 +81,12 @@ export function AttestationsView() {
   const visible = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
     return items.filter((item) => (tab === "pending") === pending(item) &&
+      (resourceFilter === "all" || resourceGroup(item.resourceType) === resourceFilter) &&
       (dateFilter === "all" || campaignTargetDateStatus(item.targetDate) === dateFilter) &&
       [item.resourceName, item.resourceId, item.environmentName, item.campaignTitle]
         .some((value) => value.toLocaleLowerCase().includes(term)));
-  }, [items, tab, search, dateFilter]);
+  }, [items, tab, search, dateFilter, resourceFilter]);
+  const filtering = search.trim() !== "" || dateFilter !== "all" || resourceFilter !== "all";
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE)), pageIndex = Math.min(page, pageCount - 1);
   const displayed = visible.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE);
   const selectable = visible.filter(editable), pageSelectable = displayed.filter(editable);
@@ -141,6 +144,12 @@ export function AttestationsView() {
             disabled={bulkBusy} contentBefore={<Search20Regular />} value={search} onChange={(_, data) => {
               setSearch(data.value); setPage(0); clearSelection();
             }} />
+          <Field label="Resource type"><Select value={resourceFilter} disabled={bulkBusy} onChange={(_, data) => {
+            setResourceFilter(data.value); setPage(0); clearSelection();
+          }}>
+            <option value="all">All types</option>
+            {Object.entries(resourceGroups).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select></Field>
           <Field label="Target date"><Select value={dateFilter} disabled={bulkBusy} onChange={(_, data) => {
             setDateFilter(data.value); setPage(0); clearSelection();
           }}>
@@ -201,9 +210,9 @@ export function AttestationsView() {
               onClick={() => setSelectedId(item.itemId)}>{pending(item) ? "Review" : "View response"}</Button></TableCell>
           </TableRow>)}</TableBody>
         </Table> : <div className={styles.empty}>
-          <Text weight="semibold">{search ? "No matching resources" :
+          <Text weight="semibold">{filtering ? "No matching resources" :
             items.length === 0 ? "No resource reviews assigned" : tab === "pending" ? "You are up to date" : "No review history yet"}</Text>
-          <Text className={styles.secondary}>{search ? "Try another resource name, environment, or campaign." :
+          <Text className={styles.secondary}>{filtering ? "Try another resource type or target date, or change your search." :
             items.length === 0 ? "Only reviews assigned to your signed-in account appear here." :
               tab === "pending" ? "There are no active resources awaiting your response." : "Submitted responses and previous cycles will appear here."}</Text>
         </div>}
