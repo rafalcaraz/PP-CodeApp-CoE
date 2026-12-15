@@ -131,9 +131,24 @@ one already in flight. A multi-batch selection is not one global transaction.
 
 Each review shows its maker message and optional advisory target date, including
 due/overdue filtering. A past date never disables an otherwise editable review.
+Resource actions in My reviews and the individual review drawer open Power Apps,
+Power Automate or Copilot Studio in a separate tab without recording a response.
+Model-driven deep links use captured app-module and logical-name metadata; older
+assignments without it explicitly browse the environment's Apps list instead.
+Confirmed Managed Apps open **My Managed Apps**, not a resource-specific page.
+Unknown types/subtypes show an unavailable explanation rather than a guessed link.
+Portal links show the resource now, not a historical snapshot, and do not grant
+resource permissions or establish whether a resource still exists.
+
+The matching additive backend schema includes the nullable
+`msftcsa_resourcenavigation` Item memo. Install that schema before using this
+client version; old assignments may leave the memo empty. New captured metadata
+is copied to successor cycles without rerunning inventory.
+
 The separate admin description stays on the Campaign and is not copied into
 maker assignments. Expanded contact handoff and notification-request controls
-live in the CoE campaign workspace; this app does not send email or install flows.
+live in the CoE campaign workspace, including per-maker linked email drafts for
+manual copying; this app does not send email or install flows.
 
 Normal Dataverse row security enforces assignment ownership; hiding rows in
 React is not access control.

@@ -33,6 +33,15 @@ campaign workspace can record an explicit notification request for optional
 administrator-owned automation. That request is not a simulated send or a
 delivery receipt. See the [attestation table guide](../../solution/maker-attestation/README.md#maker-outreach-and-user-owned-flows).
 
+Attestation capture also carries allowlisted navigation metadata from the
+original retained inventory snapshot: model-driven `appModuleId`/`logicalName`
+and generic-app `subType`. It does not accept replacement routing metadata from
+an edited eligible-resource row, persist arbitrary URLs or rerun inventory to
+backfill existing assignments. The shared attestation package resolves portal
+destinations for CMR and CoE's per-maker copyable campaign email drafts. Those
+drafts use stored current assignments and remain separate from simulated
+investigation follow-up and notification requests.
+
 ## Architectural decisions
 
 | Decision | Reason and consequence |

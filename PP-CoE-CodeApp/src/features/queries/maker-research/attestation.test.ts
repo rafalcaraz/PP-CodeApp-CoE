@@ -59,4 +59,21 @@ describe("research attestation snapshots", () => {
         .toThrow("differs from the captured resource result");
     }
   });
+  it("captures only allowlisted navigation from the original inventory snapshot, not an eligible-row replacement", () => {
+    const source = snapshot();
+    const original = {
+      ...resource("app"), type: "microsoft.powerapps/modeldrivenapps",
+      properties: { ...resource("app").properties, appModuleId: creator, logicalName: "Example_Review",
+        privatePayload: "Never copy this" },
+    };
+    source.resources = researchResources([original], new Map());
+    const replacement = { ...source.resources[0], properties: { logicalName: "Injected" } };
+    const seed = createResearchAttestation(source, [replacement], details);
+    expect(seed.resources[0].navigation).toEqual({ schemaVersion: 1, appModuleId: creator, logicalName: "Example_Review" });
+    expect(JSON.stringify(seed.resources)).not.toContain("privatePayload");
+    original.type = "microsoft.powerapps/apps";
+    source.resources = researchResources([{ ...original, properties: { ...original.properties, subType: "microsoftApp" } }], new Map());
+    expect(createResearchAttestation(source, source.resources, details).resources[0].navigation)
+      .toEqual({ schemaVersion: 1, subType: "microsoftApp" });
+  });
 });

@@ -9,6 +9,7 @@ import type { AttestationChoice, AttestationItemView, AttestationSubmission } fr
 import { formatCampaignTargetDate } from "@ppcoe/attestation-contract";
 import { ErrorPane } from "../../shared/Status";
 import { submitReview } from "./data";
+import { ResourceLink } from "./ResourceLink";
 
 const choices: { value: AttestationChoice; label: string; detail: string }[] = [
   { value: "keep", label: "Keep", detail: "This resource is still needed." },
@@ -80,6 +81,8 @@ export function ResponseDrawer({ item, onClose, onSaved }: {
         <div className={styles.context}>
           <Text weight="semibold">{item.campaignTitle}</Text>
           <Text className={styles.secondary}>{item.environmentName} &middot; Cycle {item.cycle}</Text>
+          <ResourceLink item={item} />
+          <Text size={200} className={styles.secondary}>Portal links show the resource now, not a historical snapshot. Access depends on your resource permissions.</Text>
           <Text>Target date: {formatCampaignTargetDate(item.targetDate)}. This is guidance, not a response cutoff.</Text>
           {item.instructions && <><Text weight="semibold">Maker message</Text><Text className={styles.instructions}>{item.instructions}</Text></>}
         </div>

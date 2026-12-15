@@ -8,6 +8,7 @@ import { campaignTargetDateStatus, formatCampaignTargetDate, type AttestationCho
 import { ErrorPane, LoadingPane } from "../../shared/Status";
 import { loadReviews } from "./data";
 import { ResponseDrawer } from "./ResponseDrawer";
+import { ResourceLink } from "./ResourceLink";
 import { AdministrationView } from "./AdministrationView";
 import { BulkResponseDialog } from "./BulkResponseDialog";
 import { campaignFromLocation, choiceLabels, resourceLabel } from "./model";
@@ -179,6 +180,7 @@ export function AttestationsView() {
             <TableCell><div className={styles.resource}>
               <Text weight="semibold">{item.resourceName}</Text>
               <Text size={200} className={styles.secondary}>{resourceLabel(item.resourceType)} &middot; {item.campaignTitle}</Text>
+              <ResourceLink item={item} />
             </div></TableCell>
             <TableCell>{item.environmentName}</TableCell>
             <TableCell><div className={styles.status}><Text>{formatCampaignTargetDate(item.targetDate)}</Text>

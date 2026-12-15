@@ -41,6 +41,44 @@ beforeEach(() => {
 });
 
 describe("maker reviews", () => {
+  it("opens a separate resource destination without selecting a review, submitting or losing its draft", async () => {
+    loadReviews.mockResolvedValue(session([review({ resourceId: "11111111-1111-4111-8111-111111111111" })]));
+    const user = userEvent.setup(); render(<App />);
+    const link = await screen.findByRole("link", { name: /Open in Power Apps: Synthetic app/ });
+    expect(link).toHaveAttribute("href", "https://make.powerapps.com/environments/00000000-0000-0000-0000-000000000003/apps/11111111-1111-4111-8111-111111111111/details");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    link.addEventListener("click", (event) => event.preventDefault());
+    await user.click(link);
+    expect(screen.getByText("0 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Review Synthetic app" }));
+    await user.type(screen.getByRole("textbox", { name: "Comment" }), "My draft");
+    const drawerLink = screen.getAllByRole("link", { name: /Open in Power Apps: Synthetic app/ }).at(-1)!;
+    drawerLink.addEventListener("click", (event) => event.preventDefault());
+    await user.click(drawerLink);
+    expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("My draft");
+    expect(submitReview).not.toHaveBeenCalled(); expect(submitReviews).not.toHaveBeenCalled();
+  });
+
+  it("keeps explicitly labeled legacy and managed portal links available in response history", async () => {
+    loadReviews.mockResolvedValue(session([
+      review({ resourceId: "11111111-1111-4111-8111-111111111111", resourceType: "microsoft.powerapps/modeldrivenapps",
+        isCurrent: false, choice: "keep" }),
+      review({ itemId: "22222222-2222-4222-8222-222222222222", resourceId: "33333333-3333-4333-8333-333333333333",
+        resourceType: "microsoft.powerapps/apps", resourceName: "Managed example", isCurrent: false,
+        navigation: { schemaVersion: 1, subType: "microsoftApp" } }),
+    ]));
+    const user = userEvent.setup(); render(<App />);
+    await user.click(await screen.findByRole("tab", { name: "History (2)" }));
+    expect(screen.getByRole("link", { name: /Browse apps in this environment/ })).toHaveAttribute("href",
+      "https://make.powerapps.com/environments/00000000-0000-0000-0000-000000000003/apps");
+    expect(screen.getByRole("link", { name: /Open My Managed Apps: Managed example/ })).toHaveAttribute("href",
+      "https://managedapps.cloud.microsoft/");
+    await user.click(screen.getByRole("button", { name: "View Synthetic app" }));
+    expect(screen.getByText(/Portal links show the resource now, not a historical snapshot/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit response" })).not.toBeInTheDocument();
+  });
+
   it("keeps selections across pages and applies one explicitly confirmed Retire action to the selected reviews", async () => {
     loadReviews.mockResolvedValue(session(rows(30)));
     submitReviews.mockImplementation(async (entries) => ({ saved: bulkSaved(entries), failed: [], notSent: [], warnings: [], cancelled: false }));

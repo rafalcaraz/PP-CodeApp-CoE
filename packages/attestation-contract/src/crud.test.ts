@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { AttestationOwnerAccessError, attestationContinuation, createAttestationRowsClient, responseCounts } from "./crud.ts";
 import type { AttestationRows } from "./crud.ts";
 import type { CampaignSeed } from "./index.ts";
+import { resolveAttestationResourceLink } from "./index.ts";
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const objectId = "22222222-2222-4222-8222-222222222222";
@@ -73,6 +74,25 @@ test("direct Dataverse answers without app-reported timestamps remain readable",
   const saved = (await client.track(campaignId))[0];
   assert.equal(saved.choice, "keep");
   assert.equal(saved.submittedAt, null);
+});
+test("legacy and malformed persisted navigation never block reading or answering a review", async () => {
+  for (const navigation of [undefined, null, "{broken", '{"schemaVersion":2}',
+    '{"schemaVersion":1,"appModuleId":"invalid"}', '{"schemaVersion":1,"url":"https://evil.invalid"}']) {
+    const { row, client } = fixture();
+    row.msftcsa_resourcenavigation = navigation;
+    const before = (await client.track(campaignId))[0];
+    assert.equal(before.navigation, null);
+    if (navigation != null) {
+      assert.match(before.navigationIssue!, /invalid|unsupported/);
+      assert.equal(resolveAttestationResourceLink(before).kind, "unavailable");
+    } else assert.equal(before.navigationIssue, undefined);
+    const saved = await client.submit({
+      schemaVersion: 1, requestId: campaignId, itemId, cycle: 1, choice: "keep", comment: "Still needed",
+    });
+    assert.equal(saved.choice, "keep");
+    assert.equal(saved.navigationIssue, before.navigationIssue);
+    assert.equal(row.msftcsa_resourcenavigation, navigation);
+  }
 });
 test("current-user filtering is server-bound and a campaign hint only narrows it", async () => {
   const { client, queries } = fixture();
@@ -247,6 +267,53 @@ test("a multi-maker partial staging failure resumes the same request without dup
     { campaignId, phase: "active" });
   assert.equal(data.parent()!.msftcsa_attestationcampaignid, campaignId);
   assert.deepEqual(data.creates, ["example-0", "example-1", "example-2"]);
+});
+test("navigation survives capture/readback and preparing or active retries reject a changed snapshot", async () => {
+  const data = multiCreationFixture();
+  const navigation = { schemaVersion: 1 as const, appModuleId: objectId, logicalName: "new_Example" };
+  data.seed.resources[0].navigation = navigation;
+  data.fail(1, new Error("Synthetic staging interruption"));
+  await assert.rejects(() => data.client.create(data.seed), /staging interruption/);
+  const key = data.assignments[0].msftcsa_assignmentkey;
+  assert.equal(data.assignments[0].msftcsa_resourcenavigation, JSON.stringify(navigation));
+  assert.deepEqual((await data.client.track(campaignId))[0].navigation, navigation);
+  const changed = structuredClone(data.seed);
+  changed.resources[0].navigation!.logicalName = "new_Different";
+  await assert.rejects(() => data.client.create(changed, undefined, { resumeOnly: true }), /different resource snapshot/);
+  assert.equal(data.assignments.length, 1);
+  await data.client.create(JSON.parse(JSON.stringify(data.seed)), undefined, { resumeOnly: true });
+  assert.equal(data.assignments[0].msftcsa_assignmentkey, key);
+  await assert.rejects(() => data.client.create(changed), /different resource snapshot/);
+  assert.equal(data.assignments.length, 3);
+});
+test("creation verifies navigation readback before activating the population", async () => {
+  const data = multiCreationFixture(), create = data.store.create;
+  data.seed.resources[0].navigation = { schemaVersion: 1, subType: "microsoftApp" };
+  data.store.create = async (table, row) => {
+    await create(table, row);
+    if (table === "msftcsa_attestationitems") data.assignments.at(-1)!.msftcsa_resourcenavigation = null;
+  };
+  await assert.rejects(() => data.client.create(data.seed), /assignments are incomplete/);
+  assert.equal(data.parent()!.msftcsa_phase, 937670000);
+});
+test("successor cycles copy navigation verbatim, including malformed legacy metadata, and retries verify it", async () => {
+  for (const raw of [JSON.stringify({ schemaVersion: 1, subType: "appBuilderApp" }), "{broken"]) {
+    const data = multiCreationFixture();
+    data.seed.resources = [data.seed.resources[0]];
+    await data.client.create(data.seed);
+    const original = data.assignments[0];
+    original.msftcsa_resourcenavigation = raw;
+    original.msftcsa_decision = 937670000;
+    const originalId = String(original.msftcsa_attestationitemid);
+    const receipt = await data.client.reopen(originalId);
+    const successor = data.assignments[1];
+    assert.equal(successor.msftcsa_resourcenavigation, raw);
+    assert.equal(successor.msftcsa_assignmentkey, original.msftcsa_assignmentkey);
+    assert.deepEqual(await data.client.reopen(originalId), receipt);
+    successor.msftcsa_resourcenavigation = null;
+    await assert.rejects(() => data.client.reopen(originalId), /different resource navigation/);
+    assert.equal(data.assignments.length, 2);
+  }
 });
 test("captured recovery never creates a missing parent or writes into an already active campaign", async () => {
   const data = multiCreationFixture();
@@ -654,10 +721,21 @@ test("a maker schema check reads only their Item table, never the administrator-
   store.list = async (table, options) => {
     calls.push(table); assert.equal(options.top, 1);
     assert.ok(options.select?.includes("msftcsa_campaigntargetdate"));
+    assert.ok(options.select?.includes("msftcsa_resourcenavigation"));
     return { rows: [] };
   };
   await client.checkSchema(false);
   assert.deepEqual(calls, ["msftcsa_attestationitems"]);
+});
+test("a missing navigation column gives an actionable additive-backend upgrade error before creation", async () => {
+  const data = multiCreationFixture();
+  data.store.list = async (_table, options) => {
+    if (options.select?.includes("msftcsa_resourcenavigation")) throw new Error("Could not find property msftcsa_resourcenavigation");
+    return { rows: [] };
+  };
+  await assert.rejects(() => data.client.create(data.seed), /Install the matching MakerAttestation additive schema.*msftcsa_resourcenavigation/);
+  assert.equal(data.parent(), undefined);
+  assert.equal(data.assignments.length, 0);
 });
 
 test("notification requests use one Campaign update, preserve phase/query and capture only maker-facing context", async () => {
