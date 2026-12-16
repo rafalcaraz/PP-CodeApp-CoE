@@ -222,6 +222,14 @@ work. Do not overwrite that work with an older checkout.
 - Do not release an unchecked ZIP or claim cross-tenant success from source
   checks. Confirm import, consent, and relevant calls in the destination, or
   explicitly leave that check to the user when access is unavailable.
+- A request to release changes for manual installation is not complete at a
+  Git merge. Verify that GitHub exposes the matching managed backend ZIP,
+  CoE ZIP and tagged CMR source/instructions from `attestation-release.json`.
+  Inspect the actual downloaded assets and links before calling the release
+  ready; never send users to stale ZIPs beside newer source. Use
+  `scripts/attestation_release.py` and the coordinated release checklist in
+  `deployments/README.md`. Ordinary promotion-only work must explicitly state
+  when distributable artifacts have not been published.
 - A new CLI version is not evidence that the publishing defect is fixed.
   Remove the workaround only after verifying a fresh export and destination
   consent using that version. Do not modify the release workflow without

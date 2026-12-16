@@ -65,6 +65,16 @@ jobs:
           $env:PATH = "$(Split-Path $env:POWERPLATFORMTOOLS_PACPATH);$env:PATH"
           node scripts\pack-solution.mjs --app "$env:RELEASE_APP" --managed --output "$env:RUNNER_TEMP\release"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify matching published attestation backend before CoE publication
+        if: inputs.app == 'coe'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOLUTION_VERSION: ${{ steps.app.outputs.version }}
+          SOLUTION_NAME: ${{ steps.app.outputs.solution }}
+        run: |
+          python scripts\attestation_release.py --source-check --coe-zip "$env:RUNNER_TEMP\release\${env:SOLUTION_NAME}_v${env:SOLUTION_VERSION}_managed.zip" --check-published-backend --repo "$env:GITHUB_REPOSITORY" --commit "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish app release
         shell: pwsh
         env:

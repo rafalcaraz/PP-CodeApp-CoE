@@ -20,6 +20,12 @@ backend/frontend promotion, private destination workspaces and acceptance gates.
 
 ## Deploy the maker app
 
+For the current matching downloads and shorter update/deleted-folder paths,
+use the [install/update guide](../deployments/maker-attestation.md).
+The [release-set manifest](../attestation-release.json) identifies the backend,
+CoE and tagged CMR source that belong together; do not pair these clients with
+an older backend ZIP that lacks `msftcsa_resourcenavigation`.
+
 The CoE solution ZIP does **not** install this app or its backend.
 Install **MakerAttestation first**, then deploy the CMR app separately.
 

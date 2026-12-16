@@ -201,12 +201,14 @@ PP-CodeApp-CoE/
 
 The Code App ships as a managed Power Platform solution.
 
-For CoE releases with attestation support, import the separate
-**MakerAttestation managed solution first**. The CoE ZIP does not include that
-backend or the maker-facing CMR app.
+For CoE releases with attestation support, use the
+[matching backend, CoE and CMR release set](deployments/maker-attestation.md#download-a-matching-set).
+Import **MakerAttestation first**. The CoE ZIP does not include that backend
+or the maker-facing CMR app; independently picking old/new release files can
+produce a schema mismatch.
 
-1. Download the latest managed solution zip from
-   [Releases](../../releases).
+1. Download the matching managed solution ZIPs listed in the release notes
+   from [Releases](../../releases).
 2. Import it into a Dataverse environment (maker portal → **Solutions** →
    **Import**, or `pac solution import`).
 3. Bind the solution's **Connection References** to destination connections.
@@ -227,8 +229,9 @@ Re-exporting a broken source publication does not repair it.
 
 The maker app is a separate **Copilot Managed Runtime (CMR)** deployment, not
 another Code App. After installing its backend, follow the
-[short deployment quick-start](Maker-Attestation-CMR/README.md#deploy-the-maker-app)
-for prerequisites, copyable CLI commands and maker access. The CoE release
+[install/update guide](deployments/maker-attestation.md)
+for copyable CLI commands, app/environment IDs, deleted-folder recovery and
+maker access. The CoE release
 workflow does not deploy the CMR app.
 
 ### Run it locally (contributors)
@@ -290,6 +293,12 @@ npm test               # Vitest in watch mode
 | Integrate | Push the feature branch and open a PR with **base `dev`**. Merge after required checks pass; squash is fine here. |
 | Prepare a release | Verify the intended dev build and solution baselines, then open a **`dev` -> `main`** promotion PR. Use a merge commit, not squash/rebase. |
 | Publish | Manually dispatch the selected app's release workflow on **`main`**. CoE and CostControls have separate versioned managed ZIPs. |
+
+For attestation, publication is complete only when the matching backend ZIP,
+CoE ZIP and tagged CMR source/instructions are actually available on GitHub.
+[`attestation-release.json`](attestation-release.json) records that set.
+CoE publication verifies the real published backend ZIP's schema, asset digest
+and matching source revision first. A merge alone is not a distributable release.
 
 Both `dev` and `main` require PRs and passing CI, CodeQL and branch-policy
 checks; direct and force pushes are blocked, including for administrators.
