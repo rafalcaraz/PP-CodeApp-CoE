@@ -16,6 +16,11 @@
     "@fluentui/react-icons": "^2.0.327",
     "@microsoft/managed-apps": "^0.6.3",
     "@ppcoe/attestation-contract": "file:../packages/attestation-contract",
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-highlight": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/react": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
     "react": "^19.2.6",
     "react-dom": "^19.2.6"
   },

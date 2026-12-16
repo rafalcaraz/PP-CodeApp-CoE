@@ -1,6 +1,7 @@
 import { attestationContinuation, createAttestationRowsClient } from "@ppcoe/attestation-contract/crud";
 import { MicrosoftDataverseService } from "../../generated/services/MicrosoftDataverseService";
 import { updateAttestationBatch } from "./attestationBatch";
+import { outreachEtag } from "@ppcoe/attestation-contract/outreach";
 
 function accepted<T>(result: { success: boolean; data: T; error?: unknown }): T {
   if (!result.success) throw result.error ?? new Error("Dataverse did not accept the attestation request.");
@@ -8,7 +9,12 @@ function accepted<T>(result: { success: boolean; data: T; error?: unknown }): T 
 }
 function row(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Dataverse returned an invalid row.");
-  return { ...value };
+  const outer = value as Record<string, unknown>;
+  if (outer.dynamicProperties !== undefined) {
+    const inner = row(outer.dynamicProperties);
+    return { ...inner, ...(outer["@odata.etag"] !== undefined ? { "@odata.etag": outer["@odata.etag"] } : {}) };
+  }
+  return { ...outer };
 }
 export const attestation = createAttestationRowsClient({
   async list(table, options) {
@@ -18,15 +24,18 @@ export const attestation = createAttestationRowsClient({
       options.filter, options.orderBy?.join(","), options.expand?.join(","), undefined, options.top, options.page,
     ));
     if (!Array.isArray(result.value)) throw new Error("Dataverse did not return attestation rows.");
-    const rows = result.value.map((value) => row(value.dynamicProperties ?? value));
+    const rows = result.value.map(row);
     const next = result["@odata.nextLink"];
     const nextPage = attestationContinuation(next, table, options);
     return { rows, nextPage: nextPage ?? undefined };
   },
-  async get(table, id) { return accepted(await MicrosoftDataverseService.GetItem("", "application/json", table, id)); },
+  async get(table, id) { return row(accepted(await MicrosoftDataverseService.GetItem("", "application/json", table, id))); },
   async create(table, value) { accepted(await MicrosoftDataverseService.CreateRecord("", "application/json", table, value)); },
   async update(table, id, changes) {
     accepted(await MicrosoftDataverseService.UpdateOnlyRecord("", "application/json", "*", table, id, changes));
+  },
+  async updateConditional(table, id, changes, etag) {
+    accepted(await MicrosoftDataverseService.UpdateOnlyRecord("", "application/json", outreachEtag(etag), table, id, changes));
   },
   async updateBatch(table, updates) {
     if (table !== "msftcsa_attestationitems") throw new Error("Bulk responses can update attestation items only.");

@@ -119,6 +119,17 @@ class AttestationSchemaTests(unittest.TestCase):
         self.assertEqual(campaign["msftcsa_notificationrequestedon"].findtext("RequiredLevel"), "none")
         self.assertNotIn("msftcsa_notificationrequestedon", item)
 
+    def test_manual_outreach_uses_only_two_nullable_bounded_campaign_memos(self):
+        campaign, item = columns(entity("msftcsa_AttestationCampaign")), columns(entity("msftcsa_AttestationItem"))
+        for name, length in {"msftcsa_emailtemplate": "100000", "msftcsa_manualoutreach": "1000000"}.items():
+            self.assertNotIn(name, item)
+            for field, expected in {
+                "Type": "ntext", "MaxLength": length, "RequiredLevel": "none",
+                "IsSecured": "0", "IsAuditEnabled": "0", "ValidForReadApi": "1",
+                "ValidForCreateApi": "1", "ValidForUpdateApi": "1",
+            }.items():
+                self.assertEqual(campaign[name].findtext(field), expected)
+
     def test_roles_are_unassigned_and_maker_can_only_read_write_owned_items(self):
         roles = [ET.parse(path).getroot() for path in (SOURCE / "Roles").glob("*.xml")]
         self.assertEqual({role.get("name") for role in roles},
