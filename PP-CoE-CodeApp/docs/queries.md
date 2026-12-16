@@ -212,6 +212,26 @@ installed. See the [notification fields and optional flow recipe](../../solution
 for original-query access, per-maker assignment filters, permissions and
 deduplicating requests.
 
+After resolving contacts, **Prepare a maker email** loads only the selected
+maker's stored current assignments, across all pages. Preview pages show 25
+resources; **Copy formatted email** and **Copy plain text** include every
+resource in the loaded draft. No inventory query is rerun, email sent or
+notification request recorded by preparing/copying a draft. Read and clipboard
+failures remain visible.
+
+Drafts contain maker-facing campaign context, resource portal links and a
+separate CMR **Review and attest** link when configured. Missing CMR configuration
+is explicitly flagged. Resource links do not record a response or grant access.
+Model-driven links use captured routing metadata, with a labeled environment
+Apps-list fallback for legacy assignments. Confirmed Managed Apps link to the
+Managed Apps portal rather than claiming to open a specific app. Unknown routes
+are explicitly unavailable. Administrator descriptions, original queries,
+response comments and other makers' assignments are not included.
+
+The nullable Item navigation memo requires the matching additive backend schema
+before the updated CoE writer and CMR consumer are deployed. Existing campaigns
+do not require an inventory rerun or navigation-data backfill.
+
 Open a campaign for **Overview**, **Makers**, **Resources** and **History**.
 Existing `/attestations?campaignId=...` links still open the workspace.
 Maker grouping uses the captured responsible identity across environments, not

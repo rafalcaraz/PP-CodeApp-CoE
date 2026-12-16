@@ -34,6 +34,45 @@ Campaign descriptions remain administrator-only; existing instructions stay
 the maker message. Optional DateOnly target dates are validated and copied to
 Items without becoming response cutoffs.
 
+## Resource navigation
+
+`AttestationResource` and `AttestationItemView` accept optional
+`navigation?: ResourceNavigation | null`. The exported version-1 contract is
+`{ schemaVersion: 1; appModuleId?: string; logicalName?: string; subType?: string }`.
+`parseResourceNavigation(unknown)` validates allowlisted fields, normalizes the
+app-module GUID and returns null for null/undefined. It throws for malformed
+metadata; campaign seeds remain strict. Missing metadata stays compatible with
+old captured requests. Metadata participates in snapshot conflict/readback
+checks but never assignment keys. Reopen copies the stored memo verbatim.
+
+`resolveAttestationResourceLink({ resourceId, resourceType, resourceName,
+environmentId, navigation, navigationIssue })` returns either
+`{ kind: "direct" | "portal", url, label, description }` or
+`{ kind: "unavailable", reason }`. Pass the **whole item view**, or retain its
+optional `navigationIssue` alongside `navigation`. Read parsing sets invalid
+persisted metadata to null plus an explicit issue; the resolver then returns
+unavailable rather than guessing a legacy fallback. Malformed stored JSON never
+blocks an otherwise valid review/response.
+
+The resolver uses fixed HTTPS hosts and encoded path segments. It accepts GUID
+resource IDs or exact inventory ARM paths matching the captured environment and
+resource type; arbitrary trailing-slug extraction is forbidden. `Default-GUID`
+environments are supported. Canvas/code apps use Power Apps details; model-driven
+apps use captured appModuleId/logicalName insights routing, or the explicitly
+labeled environment Apps list when context is missing. Cloud flows use Power
+Automate details; agents use Copilot Studio overview. Generic apps route to
+My Managed Apps only for `microsoftApp`, and to the environment Apps list for
+`appBuilderApp`; unknown/missing subtypes are unavailable. Power Pages and other
+flow variants have no invented destination. Portal links are labeled as such.
+Routes target current portals, not historical snapshots; they prove neither
+access nor existence. Model-driven destinations still require live validation.
+
+Install the matching additive Item schema (`msftcsa_resourcenavigation`, nullable
+2,000-character memo) **before** matching readers/writers. Hosts should run
+`checkSchema(false)` for makers, or `checkSchema()` for administrators, before
+dependent operations; errors explain the required backend upgrade. No live
+schema migration or deployment is performed by this package.
+
 `submitMany` requires a host `updateBatch` adapter. It validates captured
 selection/ownership/current cycles and ETags, sends up to 50 conditional updates
 per batch and verifies receipts with grouped reads. Retries reuse submission

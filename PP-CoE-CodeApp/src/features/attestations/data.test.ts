@@ -8,7 +8,7 @@ vi.mock("../../data/inventory", () => ({
   where: (FieldName: string, Operator: string, Values: string[]) => ({ FieldName, Operator, Values }),
   project: (FieldList: string[]) => ({ FieldList }),
 }));
-import { checkRetirementInventory, loadCampaignRetirements } from "./data";
+import { checkRetirementInventory, loadCampaignRetirements, loadMakerDraftAssignments } from "./data";
 import { campaignBackendUpgrade } from "./backendCompatibility";
 const base: AttestationItemView = {
   itemId: "11111111-1111-4111-8111-111111111111", campaignId: "22222222-2222-4222-8222-222222222222",
@@ -28,6 +28,36 @@ it("identifies the real missing-column response as an upgrade prerequisite, not 
   }
   expect(campaignBackendUpgrade(new Error("Access denied"))).toBeNull();
   expect(campaignBackendUpgrade(new Error("Could not find a property named 'unrelated_field'"))).toBeNull();
+  expect(campaignBackendUpgrade(new Error("Could not find a property named 'msftcsa_resourcenavigation'")))
+    .toContain("approved upgrade");
+});
+it("loads every page for just the chosen maker's current campaign assignments", async () => {
+  const ownerId = base.environmentId;
+  const first = Array.from({ length: 25 }, (_, i) => ({ ...base, ownerId, itemId: `item-${i}` }));
+  itemPage.mockResolvedValueOnce({ rows: first, nextPage: "opaque-cookie" })
+    .mockResolvedValueOnce({ rows: [{ ...base, ownerId, itemId: "last-resource" }] });
+  const loaded = await loadMakerDraftAssignments(base.campaignId, ownerId, new AbortController().signal);
+  expect(loaded).toHaveLength(26);
+  expect(itemPage.mock.calls).toEqual([
+    [base.campaignId, false, undefined, { ownerId }],
+    [base.campaignId, false, "opaque-cookie", { ownerId }],
+  ]);
+  expect(query).not.toHaveBeenCalled();
+});
+it("never produces a complete-looking draft from foreign, historical, duplicate or interrupted assignment reads", async () => {
+  const ownerId = base.environmentId, owned = { ...base, ownerId };
+  for (const invalid of [{ ...owned, campaignId: "another" }, { ...owned, ownerId: "another" }, { ...owned, isCurrent: false }]) {
+    itemPage.mockResolvedValueOnce({ rows: [invalid] });
+    await expect(loadMakerDraftAssignments(base.campaignId, ownerId, new AbortController().signal)).rejects.toThrow("assignments changed");
+  }
+  itemPage.mockResolvedValue({ rows: [owned], nextPage: "repeated" });
+  await expect(loadMakerDraftAssignments(base.campaignId, ownerId, new AbortController().signal)).rejects.toThrow("paging repeated");
+  itemPage.mockReset().mockResolvedValueOnce({ rows: [owned], nextPage: "next" }).mockRejectedValueOnce(new Error("Read failed"));
+  await expect(loadMakerDraftAssignments(base.campaignId, ownerId, new AbortController().signal)).rejects.toThrow("Read failed");
+  itemPage.mockClear();
+  const controller = new AbortController(); controller.abort();
+  await expect(loadMakerDraftAssignments(base.campaignId, ownerId, controller.signal)).rejects.toThrow("cancelled");
+  expect(itemPage).not.toHaveBeenCalled();
 });
 it("queries only captured environment/type/IDs with forceFresh and never treats absence as confirmed deletion", async () => {
   query.mockResolvedValue({ ok: true, data: { items: [], resultTruncated: "0" } });

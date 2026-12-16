@@ -86,6 +86,53 @@ Existing instructions remain the **maker message**, never private notes.
 optional native **DateOnly** columns. Dates guide action; past dates do not
 prevent responses, close campaigns or start jobs.
 
+### Captured resource navigation
+
+Item's nullable `msftcsa_resourcenavigation` memo (2,000 characters) captures
+only allowlisted versioned routing context, never a URL or full inventory bag:
+
+```json
+{
+  "schemaVersion": 1,
+  "appModuleId": "11111111-1111-4111-8111-111111111111",
+  "logicalName": "example_modelapp"
+}
+```
+
+`appModuleId`, `logicalName` and `subType` are optional; `schemaVersion: 1` is
+required when metadata is present. For generic Power Apps, `subType` distinguishes
+`microsoftApp` from `appBuilderApp`. Model-driven app-module IDs are not assumed
+to equal inventory resource IDs. New captures retain available metadata; old
+rows/requests remain valid without it. No inventory rerun or backfill is needed.
+Creation/readback/retry checks include this metadata without changing native
+alternate keys or assignment identities. Successor cycles copy it unchanged.
+
+Consumers derive destinations with the shared
+`resolveAttestationResourceLink` contract, not arbitrary stored URLs:
+
+| Captured resource | Current destination |
+|---|---|
+| Canvas/code app | `https://make.powerapps.com/environments/{env}/apps/{id}/details` |
+| Model-driven app with complete routing | `https://make.powerapps.com/environments/{env}/insights/{appModuleId}/{logicalName}/pivot/Details/{displayName}/Model/` |
+| Model-driven app without complete routing; App Builder | Environment Apps list, labeled `Browse apps in this environment` |
+| Cloud flow | `https://make.powerautomate.com/environments/{env}/flows/{id}/details` |
+| Copilot Studio agent | `https://copilotstudio.microsoft.com/environments/{env}/bots/{id}/overview` |
+| Generic app with `microsoftApp` subtype | `https://managedapps.cloud.microsoft/`, labeled `Open My Managed Apps`; locate the app manually |
+| Unknown generic subtype, other flow variants, Power Pages | Explicit unavailable reason, not an invented route |
+
+Use fixed HTTPS hosts, encoded path segments, GUID IDs and GUID/Default-GUID
+environments. Only exact matching inventory ARM paths may supply a resource
+GUID. A destination does not prove access/existence or reproduce a historical
+snapshot; model-driven routing still needs live destination verification.
+Malformed persisted metadata yields an explicit unavailable reason, while
+otherwise valid review/response actions remain usable.
+
+Install this **additive nullable column before matching frontend readers and
+writers**. Schema preflight selects it explicitly and reports an actionable
+backend-upgrade error if unavailable. Preserve existing rows and recovery
+captures; do not uninstall the solution. This addition changes neither roles
+nor response permissions nor the notification JSON contract below.
+
 ### Maker outreach and user-owned flows
 
 The creation handoff can copy ready maker addresses, a spreadsheet-safe recipient
@@ -123,6 +170,10 @@ to build a Power Automate flow with a suitably authorized Dataverse connection:
    msftcsa_responsibleobjectkey eq '<recipient-object-guid>'`.
    Enable connector pagination where necessary. These are stored assignments;
    **do not rerun the original query to determine recipients or expand scope**.
+   An administrator-owned flow can also read each Item's optional
+   `msftcsa_resourcenavigation` JSON and apply the routing rules above, retaining
+   explicit portal/unavailable labels and a separate CMR response link. Do not
+   guess Managed Apps for missing subtypes or include another maker's resources.
 5. If technical context is needed, read `msftcsa_querydefinition` (the archived
    authored definition, bound clauses and initial Options), `msftcsa_querytext`
    (readable query), `msftcsa_sourcescope` and `msftcsa_capturediso` from that

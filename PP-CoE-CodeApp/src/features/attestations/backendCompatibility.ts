@@ -2,6 +2,7 @@ const requiredColumns = [
   "msftcsa_retirementstate", "msftcsa_responserevision", "msftcsa_retirementobservation", "msftcsa_observedresponserevision",
   "msftcsa_description", "msftcsa_targetdate", "msftcsa_campaigntargetdate",
   "msftcsa_notificationstatus", "msftcsa_notificationrequestedon", "msftcsa_notificationrequestkey", "msftcsa_notificationrecipients",
+  "msftcsa_resourcenavigation",
 ] as const;
 
 export function campaignBackendUpgrade(error: unknown): string | null {

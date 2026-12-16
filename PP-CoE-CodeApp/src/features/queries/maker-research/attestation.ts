@@ -1,6 +1,17 @@
-import { parseCampaignSeed, type CampaignSeed, type QueryProvenance } from "@ppcoe/attestation-contract";
+import { parseCampaignSeed, parseResourceNavigation, type CampaignSeed, type QueryProvenance } from "@ppcoe/attestation-contract";
 import { GUID, normalizeGuid, type ResearchResource, type ResearchScope } from "./model";
 import type { IdentityResults } from "./discovery";
+import { readRowProperty } from "../../../shared/record-properties";
+
+function capturedNavigation(resource: ResearchResource) {
+  const fields = resource.type === "microsoft.powerapps/modeldrivenapps" ? ["appModuleId", "logicalName"] :
+    resource.type === "microsoft.powerapps/apps" ? ["subType"] : [];
+  const values = fields.flatMap((field) => {
+    const value = readRowProperty(resource, `properties.${field}`);
+    return value === undefined || value === null || value === "" ? [] : [[field, value]];
+  });
+  return values.length ? parseResourceNavigation({ schemaVersion: 1, ...Object.fromEntries(values) }) : null;
+}
 
 export interface AttestationSnapshot {
   resources: ResearchResource[];
@@ -51,9 +62,14 @@ export function createResearchAttestation(
     scope: snapshot.scope.allEnvironments ? { kind: "all" } : { kind: "selected", environmentIds: snapshot.scope.environmentIds },
     selection: snapshot.selected || eligible.length !== snapshot.resources.length ? "selected" : "all-matching",
     inventoryComplete: true, query,
-    resources: eligible.map((resource) => ({
-      id: resource.id, type: resource.type, name: resource.name,
-      environmentId: resource.environmentId, environmentName: resource.environment, ownerId: resource.ownerId,
-    })),
+    resources: eligible.map((candidate) => {
+      const resource = available.get(candidate.key);
+      if (!resource) throw new Error("An assignment differs from the captured resource result.");
+      return {
+        id: resource.id, type: resource.type, name: resource.name,
+        environmentId: resource.environmentId, environmentName: resource.environment, ownerId: resource.ownerId,
+        navigation: capturedNavigation(resource),
+      };
+    }),
   });
 }
