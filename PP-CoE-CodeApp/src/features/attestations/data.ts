@@ -3,6 +3,28 @@ export { attestation, friendlyResourceType };
 import type { AttestationItemView, RetirementObservation } from "@ppcoe/attestation-contract";
 import { friendlyResourceType, project, runRawQuery, where } from "../../data/inventory";
 
+export async function loadMakerDraftAssignments(campaignId: string, ownerId: string, signal: AbortSignal) {
+  const rows: AttestationItemView[] = [], seen = new Set<string>(), tokens = new Set<string>();
+  let page: string | undefined;
+  for (let count = 0; count < 1000; count++) {
+    if (signal.aborted) throw new DOMException("Draft loading cancelled.", "AbortError");
+    const result = await attestation.itemPage(campaignId, false, page, { ownerId });
+    if (signal.aborted) throw new DOMException("Draft loading cancelled.", "AbortError");
+    for (const row of result.rows) {
+      if (row.campaignId !== campaignId || !row.isCurrent || row.ownerId?.toLowerCase() !== ownerId.toLowerCase() ||
+        seen.has(row.itemId)) {
+        throw new Error("Draft assignments changed or paging repeated. Refresh before preparing the email.");
+      }
+      seen.add(row.itemId); rows.push(row);
+    }
+    page = result.nextPage;
+    if (!page) return rows;
+    if (!result.rows.length || tokens.has(page)) throw new Error("Dataverse repeated an assignment page. No complete email draft was prepared.");
+    tokens.add(page);
+  }
+  throw new Error("The maker exceeds the 1,000-page draft limit. No complete email draft was prepared.");
+}
+
 /** Check only captured IDs; inventory absence is never proof of deletion. */
 export async function loadCampaignRetirements(campaignId: string, signal: AbortSignal, progress: (loaded: number) => void) {
   const rows: AttestationItemView[] = [], seen = new Set<string>(), tokens = new Set<string>();

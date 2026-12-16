@@ -2,6 +2,8 @@ import { rowsToCsv, spreadsheetText } from "../../../utils/csv";
 export { spreadsheetText } from "../../../utils/csv";
 import { RESOURCE_FAMILIES, resourceFamily, type Relationship, type ResearchResource, type ResourceFamily } from "./model";
 import { configuredEmailColumns, familyDetailColumns, type ResearchViews } from "./resourceColumns";
+import { escapeEmailHtml as escape } from "../../../shared/email-content";
+export { copyFormattedEmail } from "../../../shared/email-content";
 
 export const EMAIL_PREVIEW_LIMIT = 15;
 export const DEFAULT_MESSAGE = "Please help us confirm which resources are still needed. If you need help reviewing or transferring any of them, please contact us.";
@@ -37,7 +39,6 @@ export function friendlyRows(resources: ResearchResource[], views: ResearchViews
     };
   });
 }
-const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const noun = (family: ResourceFamily, count: number) => `${family === "Power Pages" ? "Power Pages site" : family.toLowerCase().slice(0, -1)}${count === 1 ? "" : "s"}`;
 export function buildFollowup(resources: ResearchResource[], options: { name?: string; environmentScope?: string; columnViews?: ResearchViews; relationship: Relationship; message: string; signature: string; partial: boolean; selected: boolean }) {
   const greeting = options.name ? `Hello ${options.name},` : "Hello,";
@@ -62,11 +63,4 @@ export function buildFollowup(resources: ResearchResource[], options: { name?: s
       `<tr>${group.columns.map((c) => `<td>${escape(c.value(r))}</td>`).join("")}</tr>`).join("")}</tbody></table>`),
     paragraph(options.message), paragraph("Thanks,"), paragraph(options.signature)].join("\n");
   return { greeting, introduction, scope, groups, preview, plain, html, csv: rowsToCsv(friendlyRows(resources, options.columnViews)) };
-}
-export async function copyFormattedEmail(html: string, plain: string): Promise<void> {
-  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("Formatted copying is unavailable in this host. Use Copy plain text.");
-  await navigator.clipboard.write([new ClipboardItem({
-    "text/html": new Blob([html], { type: "text/html" }),
-    "text/plain": new Blob([plain], { type: "text/plain" }),
-  })]);
 }

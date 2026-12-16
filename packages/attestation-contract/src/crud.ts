@@ -176,12 +176,17 @@ function item(row: Row) {
   const choice = decision === null || decision === undefined ? null :
     typeof decision === "number" ? decisions[decision - firstOption] : undefined;
   if (choice === undefined) throw new Error("Dataverse returned an unsupported response.");
+  let navigation: unknown = row.msftcsa_resourcenavigation ?? null;
+  if (typeof navigation === "string") {
+    try { navigation = JSON.parse(navigation); } catch { /* The item parser retains an unavailable reason without blocking responses. */ }
+  }
   return parseAttestationItem({
     itemId: row.msftcsa_attestationitemid, campaignId: row._msftcsa_campaign_value,
     campaignTitle: row.msftcsa_campaigntitle, instructions: row.msftcsa_campaigninstructions ?? "",
     targetDate: targetDate(row.msftcsa_campaigntargetdate),
     campaignPhase: phase(row.msftcsa_campaignphase), resourceId: row.msftcsa_resourceidentifier,
     resourceName: row.msftcsa_resourcename, resourceType: row.msftcsa_resourcetype,
+    navigation,
     environmentId: row.msftcsa_environmentkey, environmentName: row.msftcsa_environmentname,
     ownerId: row.msftcsa_responsibleobjectkey, cycle: row.msftcsa_cycle,
     isCurrent: row.msftcsa_iscurrent, choice, comment: row.msftcsa_comment ?? "",
@@ -304,10 +309,20 @@ export function createAttestationRowsClient(store: AttestationRows) {
       complete: parents.length === 0 && children.length === 0 };
   }
   async function checkSchema(includeCampaign = true) {
-    if (includeCampaign) await store.list(campaigns, { select: ["msftcsa_attestationcampaignid", "msftcsa_description", "msftcsa_targetdate",
-      "msftcsa_notificationstatus", "msftcsa_notificationrequestedon", "msftcsa_notificationrequestkey", "msftcsa_notificationrecipients"], top: 1 });
-    await store.list(items, { select: ["msftcsa_attestationitemid", "msftcsa_campaigntargetdate",
-      "msftcsa_retirementstate", "msftcsa_retirementobservation", "msftcsa_responserevision", "msftcsa_observedresponserevision"], top: 1 });
+    try {
+      if (includeCampaign) await store.list(campaigns, { select: ["msftcsa_attestationcampaignid", "msftcsa_description", "msftcsa_targetdate",
+        "msftcsa_notificationstatus", "msftcsa_notificationrequestedon", "msftcsa_notificationrequestkey", "msftcsa_notificationrecipients"], top: 1 });
+      await store.list(items, { select: ["msftcsa_attestationitemid", "msftcsa_campaigntargetdate", "msftcsa_resourcenavigation",
+        "msftcsa_retirementstate", "msftcsa_retirementobservation", "msftcsa_responserevision", "msftcsa_observedresponserevision"], top: 1 });
+    } catch (error) {
+      throw new Error(`Attestation backend schema could not be verified. Install the matching MakerAttestation additive schema (including Item msftcsa_resourcenavigation), then retry. Check read permissions if already upgraded. ${errorText(error)}`);
+    }
+  }
+  function capturedResourceMatches(row: AttestationItemView, resource: CampaignSeed["resources"][number]) {
+    return row.resourceId === resource.id && row.resourceType === resource.type &&
+      row.environmentId === resource.environmentId && row.ownerId === resource.ownerId &&
+      row.resourceName === resource.name && row.environmentName === resource.environmentName &&
+      !row.navigationIssue && JSON.stringify(row.navigation ?? null) === JSON.stringify(resource.navigation ?? null);
   }
   return {
     identity,
@@ -484,7 +499,14 @@ export function createAttestationRowsClient(store: AttestationRows) {
         if (options?.resumeOnly && current !== "preparing") {
           throw new Error("Captured recovery requires the original campaign to remain Preparing. No assignments were changed.");
         }
-        if (current === "active") { await activateAssignments(campaignId); return { campaignId, phase: current }; }
+        if (current === "active") {
+          const original = (await track(campaignId)).filter((row) => row.cycle === 1);
+          if (original.length !== seed.resources.length ||
+            original.some((row) => !seed.resources.some((resource) => capturedResourceMatches(row, resource)))) {
+            throw new Error("An existing assignment has a different resource snapshot.");
+          }
+          await activateAssignments(campaignId); return { campaignId, phase: current };
+        }
         if (current !== "preparing") throw new Error("This campaign is no longer preparing and cannot accept assignments.");
       }
       const ownerUsers = new Map<string, string>();
@@ -505,7 +527,7 @@ export function createAttestationRowsClient(store: AttestationRows) {
       for (const resource of seed.resources) {
         const previous = staged.find((row) => row.cycle === 1 && row.resourceId === resource.id &&
           row.resourceType === resource.type && row.environmentId === resource.environmentId && row.ownerId === resource.ownerId);
-        if (previous && (previous.resourceName !== resource.name || previous.environmentName !== resource.environmentName)) {
+        if (previous && !capturedResourceMatches(previous, resource)) {
           throw new Error("An existing assignment has a different resource snapshot.");
         }
         if (!previous) {
@@ -515,6 +537,7 @@ export function createAttestationRowsClient(store: AttestationRows) {
             msftcsa_attestationitemid: crypto.randomUUID(), "msftcsa_Campaign@odata.bind": `/${campaigns}(${campaignId})`,
             msftcsa_name: resource.name.slice(0, 200), msftcsa_resourceidentifier: resource.id,
             msftcsa_resourcetype: resource.type, msftcsa_resourcename: resource.name,
+            msftcsa_resourcenavigation: resource.navigation ? JSON.stringify(resource.navigation) : null,
             msftcsa_environmentkey: resource.environmentId, msftcsa_environmentname: resource.environmentName,
             msftcsa_responsibleobjectkey: resource.ownerId, msftcsa_cycle: 1, msftcsa_iscurrent: true,
             msftcsa_assignmentkey: await assignmentKey(seed, resource),
@@ -535,7 +558,8 @@ export function createAttestationRowsClient(store: AttestationRows) {
         progress?.(++completed, seed.resources.length);
       }
       const population = await track(campaignId);
-      if (population.length !== seed.resources.length || population.some((row) => row.cycle !== 1 || !row.isCurrent || row.choice)) {
+      if (population.length !== seed.resources.length || population.some((row) => row.cycle !== 1 || !row.isCurrent || row.choice ||
+        !seed.resources.some((resource) => capturedResourceMatches(row, resource)))) {
         throw new Error("Campaign assignments are incomplete. Retry the same creation request before activation.");
       }
       await store.update(campaigns, campaignId, { msftcsa_phase: firstOption + 1 });
@@ -676,6 +700,9 @@ export function createAttestationRowsClient(store: AttestationRows) {
       const next = rows.find((row) => row.cycle === cycle && row.resourceId === before.resourceId &&
         row.resourceType === before.resourceType && row.environmentId === before.environmentId && row.ownerId === before.ownerId);
       if (next) {
+        if (((await store.get(items, next.itemId)).msftcsa_resourcenavigation ?? null) !== (original.msftcsa_resourcenavigation ?? null)) {
+          throw new Error("The successor cycle has different resource navigation metadata. Inspect it before retrying.");
+        }
         if (before.isCurrent) {
           await store.update(items, before.itemId, { msftcsa_iscurrent: false });
           if (item(await store.get(items, before.itemId)).isCurrent) throw new Error("The new cycle exists but the previous cycle was not archived. Retry reopening the same original item.");
@@ -686,14 +713,18 @@ export function createAttestationRowsClient(store: AttestationRows) {
       const nextId = crypto.randomUUID();
       const snapshot: Row = {};
       for (const column of ["msftcsa_name", "msftcsa_resourceidentifier", "msftcsa_resourcetype", "msftcsa_resourcename",
+        "msftcsa_resourcenavigation",
         "msftcsa_environmentkey", "msftcsa_environmentname", "msftcsa_responsibleobjectkey", "msftcsa_assignmentkey",
         "msftcsa_campaigntitle", "msftcsa_campaigninstructions", "msftcsa_campaignphase"]) snapshot[column] = original[column];
       snapshot.msftcsa_campaigntargetdate = targetDateValue(targetDate(parent.msftcsa_targetdate));
       snapshot["ownerid@odata.bind"] = `/systemusers(${id(original._ownerid_value)})`;
       await store.create(items, { ...snapshot, msftcsa_attestationitemid: nextId, msftcsa_cycle: cycle,
         msftcsa_iscurrent: true, "msftcsa_Campaign@odata.bind": `/${campaigns}(${before.campaignId})` });
-      const saved = item(await store.get(items, nextId));
-      if (saved.cycle !== cycle || !saved.isCurrent || saved.choice !== null) throw new Error("The new response cycle was not confirmed.");
+      const savedRow = await store.get(items, nextId), saved = item(savedRow);
+      if (saved.cycle !== cycle || !saved.isCurrent || saved.choice !== null ||
+        (savedRow.msftcsa_resourcenavigation ?? null) !== (original.msftcsa_resourcenavigation ?? null)) {
+        throw new Error("The new response cycle was not confirmed.");
+      }
       await store.update(items, before.itemId, { msftcsa_iscurrent: false });
       if (item(await store.get(items, before.itemId)).isCurrent) throw new Error("The new cycle exists but the previous cycle was not archived. Refresh and retry the same reopen action.");
       return { itemId: nextId, cycle };

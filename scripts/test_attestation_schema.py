@@ -86,6 +86,17 @@ class AttestationSchemaTests(unittest.TestCase):
         self.assertEqual(len(respondent), 1)
         self.assertEqual(respondent[0].findtext("CascadeDelete"), "RemoveLink")
 
+    def test_resource_navigation_is_additive_nullable_item_memo_without_security_changes(self):
+        campaign, item = columns(entity("msftcsa_AttestationCampaign")), columns(entity("msftcsa_AttestationItem"))
+        self.assertNotIn("msftcsa_resourcenavigation", campaign)
+        navigation = item["msftcsa_resourcenavigation"]
+        for field, expected in {
+            "Type": "ntext", "MaxLength": "2000", "RequiredLevel": "none",
+            "IsAuditEnabled": "1", "IsSecured": "0", "ValidForReadApi": "1",
+            "ValidForCreateApi": "1", "ValidForUpdateApi": "1",
+        }.items():
+            self.assertEqual(navigation.findtext(field), expected)
+
     def test_description_stays_private_and_target_dates_are_optional_native_date_only(self):
         campaign, item = columns(entity("msftcsa_AttestationCampaign")), columns(entity("msftcsa_AttestationItem"))
         self.assertEqual(campaign["msftcsa_description"].findtext("MaxLength"), "20000")

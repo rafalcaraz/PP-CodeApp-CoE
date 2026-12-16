@@ -16,6 +16,13 @@ export type EnvironmentScope =
   | { kind: "all" }
   | { kind: "selected"; environmentIds: string[] };
 
+export interface ResourceNavigation {
+  schemaVersion: 1;
+  appModuleId?: string;
+  logicalName?: string;
+  subType?: string;
+}
+
 export interface AttestationResource {
   id: string;
   type: AttestationResourceType;
@@ -23,6 +30,7 @@ export interface AttestationResource {
   environmentId: string;
   environmentName: string;
   ownerId: string;
+  navigation?: ResourceNavigation | null;
 }
 
 export interface CampaignSeed {
@@ -97,6 +105,8 @@ export interface AttestationItemView {
   resourceType: AttestationResourceType;
   environmentId: string;
   environmentName: string;
+  navigation?: ResourceNavigation | null;
+  navigationIssue?: string;
   cycle: number;
   isCurrent: boolean;
   choice: AttestationChoice | null;
@@ -200,6 +210,91 @@ function environmentId(value: unknown, path: string): string {
   return normalized;
 }
 
+export function parseResourceNavigation(value: unknown): ResourceNavigation | null {
+  if (value === undefined || value === null) return null;
+  const input = record(value, "resource.navigation", ["schemaVersion", "appModuleId", "logicalName", "subType"]);
+  if (input.schemaVersion !== 1) return fail("resource.navigation.schemaVersion", "unsupported version");
+  return {
+    schemaVersion: 1,
+    ...(Object.hasOwn(input, "appModuleId") ? { appModuleId: guid(input.appModuleId, "resource.navigation.appModuleId") } : {}),
+    ...(Object.hasOwn(input, "logicalName") ? { logicalName: text(input.logicalName, "resource.navigation.logicalName", false, 400) } : {}),
+    ...(Object.hasOwn(input, "subType") ? { subType: text(input.subType, "resource.navigation.subType", false, 200) } : {}),
+  };
+}
+
+function navigationView(value: unknown, issue?: unknown): Pick<AttestationItemView, "navigation" | "navigationIssue"> {
+  try {
+    if (issue !== undefined) return { navigation: null, navigationIssue: text(issue, "response.item.navigationIssue", false, 1000) };
+    return { navigation: parseResourceNavigation(value) };
+  } catch {
+    return { navigation: null, navigationIssue: "Resource navigation metadata is invalid or uses an unsupported version." };
+  }
+}
+
+export type AttestationResourceLink =
+  | { kind: "direct" | "portal"; url: string; label: string; description: string }
+  | { kind: "unavailable"; reason: string };
+
+/** Derives current portal destinations, never a resource-existence or access claim. */
+export function resolveAttestationResourceLink(input: {
+  resourceId: string; resourceType: string; resourceName: string; environmentId: string;
+  navigation?: ResourceNavigation | null; navigationIssue?: string;
+}): AttestationResourceLink {
+  const unavailable = (reason: string): AttestationResourceLink => ({ kind: "unavailable", reason });
+  if (input.navigationIssue) return unavailable(input.navigationIssue);
+  let env: string, resourceId: string, navigation: ResourceNavigation | null;
+  const type = typeof input.resourceType === "string" ? input.resourceType.toLowerCase() : "";
+  try {
+    env = environmentId(input.environmentId, "resource.environmentId");
+    navigation = parseResourceNavigation(input.navigation);
+    // Inventory ARM IDs are accepted only for the exact captured environment and type.
+    const raw = text(input.resourceId, "resource.id");
+    const arm = /^\/providers\/Microsoft\.PowerPlatform\/environments\/([^/]+)\/providers\/([^/]+\/[^/]+)\/([^/]+)$/i.exec(raw);
+    if (arm && (environmentId(arm[1], "resource.environmentId") !== env || arm[2].toLowerCase() !== type)) {
+      return unavailable("The resource path does not match its captured environment and type.");
+    }
+    resourceId = guid(arm ? arm[3] : raw, "resource.id");
+  } catch {
+    return unavailable("The resource identifier, environment or navigation metadata is invalid or unsupported.");
+  }
+  const segment = (value: string) => encodeURIComponent(value).replace(/[!'()*]/g, (char) =>
+    `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  const apps = `https://make.powerapps.com/environments/${segment(env)}`;
+  const appList = (): AttestationResourceLink => ({
+    kind: "portal", url: `${apps}/apps`, label: "Browse apps in this environment",
+    description: "Locate the app in the environment Apps list; this is not a direct resource link.",
+  });
+  const direct = (url: string, label: string): AttestationResourceLink => ({
+    kind: "direct", url, label,
+    description: "Opens the current resource portal, not a historical snapshot. Access and existence are not guaranteed.",
+  });
+  switch (type) {
+    case "microsoft.powerapps/canvasapps":
+    case "microsoft.powerapps/codeapps":
+      return direct(`${apps}/apps/${segment(resourceId)}/details`, "Open in Power Apps");
+    case "microsoft.powerapps/modeldrivenapps":
+      if (!navigation?.appModuleId || !navigation.logicalName) return appList();
+      if (typeof input.resourceName !== "string" || !input.resourceName.trim()) return unavailable("The model-driven app display name is missing.");
+      if ([navigation.logicalName, input.resourceName].some((value) => value === "." || value === "..")) {
+        return unavailable("The model-driven app routing context contains an invalid path segment.");
+      }
+      return direct(`${apps}/insights/${segment(navigation.appModuleId)}/${segment(navigation.logicalName)}/pivot/Details/${segment(input.resourceName)}/Model/`, "Open in Power Apps");
+    case "microsoft.powerapps/apps":
+      if (navigation?.subType === "appBuilderApp") return appList();
+      if (navigation?.subType === "microsoftApp") return {
+        kind: "portal", url: "https://managedapps.cloud.microsoft/", label: "Open My Managed Apps",
+        description: "Locate the app in My Managed Apps; this portal-level link does not open the specific resource.",
+      };
+      return unavailable("This app's subtype does not have a supported resource destination.");
+    case "microsoft.powerautomate/cloudflows":
+      return direct(`https://make.powerautomate.com/environments/${segment(env)}/flows/${segment(resourceId)}/details`, "Open in Power Automate");
+    case "microsoft.copilotstudio/agents":
+      return direct(`https://copilotstudio.microsoft.com/environments/${segment(env)}/bots/${segment(resourceId)}/overview`, "Open in Copilot Studio");
+    default:
+      return unavailable("No supported resource destination is available for this resource type.");
+  }
+}
+
 export function parseCampaignTargetDate(value: unknown): string | null {
   if (value === undefined || value === null || value === "") return null;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "1753-01-01" ||
@@ -301,7 +396,7 @@ function scope(value: unknown): EnvironmentScope {
 
 function resource(value: unknown, index: number): AttestationResource {
   const path = `campaign.resources[${index}]`;
-  const input = record(value, path, ["id", "type", "name", "environmentId", "environmentName", "ownerId"]);
+  const input = record(value, path, ["id", "type", "name", "environmentId", "environmentName", "ownerId", "navigation"]);
   const type = text(input.type, `${path}.type`).toLowerCase();
   const supportedType = RESOURCE_TYPES.find((candidate) => candidate === type);
   if (!supportedType) return fail(`${path}.type`, "unsupported resource type");
@@ -312,6 +407,7 @@ function resource(value: unknown, index: number): AttestationResource {
     environmentId: environmentId(input.environmentId, `${path}.environmentId`),
     environmentName: text(input.environmentName, `${path}.environmentName`, false, 200),
     ownerId: guid(input.ownerId, `${path}.ownerId`),
+    ...(input.navigation != null ? { navigation: parseResourceNavigation(input.navigation) } : {}),
   };
 }
 
@@ -510,7 +606,7 @@ export function parseAttestationItem(value: unknown): AttestationItemView {
     "itemId", "campaignId", "campaignTitle", "instructions", "resourceId", "resourceName",
     "resourceType", "environmentId", "environmentName", "cycle", "isCurrent", "choice",
     "comment", "submittedAt", "campaignPhase", "ownerId", "submittedBy",
-    "responseKey", "responseRevision", "retirementObservation", "targetDate",
+    "responseKey", "responseRevision", "retirementObservation", "targetDate", "navigation", "navigationIssue",
   ]);
   const resourceType = RESOURCE_TYPES.find((type) => type === input.resourceType);
   if (!resourceType) return fail("response.item.resourceType", "unsupported resource type");
@@ -528,6 +624,8 @@ export function parseAttestationItem(value: unknown): AttestationItemView {
     resourceId: text(input.resourceId, "response.item.resourceId"),
     resourceName: text(input.resourceName, "response.item.resourceName"),
     resourceType,
+    ...(Object.hasOwn(input, "navigation") || Object.hasOwn(input, "navigationIssue") ?
+      navigationView(input.navigation, input.navigationIssue) : {}),
     environmentId: environmentId(input.environmentId, "response.item.environmentId"),
     environmentName: text(input.environmentName, "response.item.environmentName"),
     cycle: positiveInteger(input.cycle, "response.item.cycle"),

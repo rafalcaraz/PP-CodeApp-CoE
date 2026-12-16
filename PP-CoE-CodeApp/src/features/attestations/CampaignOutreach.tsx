@@ -11,6 +11,7 @@ import { attestationCampaignLink } from "../../shared/attestation/links";
 import { ResourceTable, type ViewColumn } from "../../shared/resource-table";
 import { ErrorPane } from "../../components/Status";
 import { attestation } from "./data";
+import { CampaignEmailDraft } from "./CampaignEmailDraft";
 
 const useStyles = makeStyles({
   section: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, minWidth: 0 },
@@ -102,7 +103,11 @@ export function CampaignOutreach({ campaign, makerIds, available, appUrl, onRequ
     {error && !confirming && <ErrorPane title="Maker outreach needs attention" message={error} />}
     {ready && <><Text>{recipients.length} ready contacts; {contacts.length - recipients.length} unresolved, disabled, missing-mail or duplicate-address cases need separate review.
       No UPN fallback or automatic reassignment is used.</Text>
-      <ResourceTable label="Campaign maker contacts" columns={columns} rows={contacts} getRowId={(row) => row.objectId} pageSize={25} exportDisabled /></>}
+      <ResourceTable label="Campaign maker contacts" columns={columns} rows={contacts} getRowId={(row) => row.objectId} pageSize={25} exportDisabled />
+      {recipients.length > 0 && <CampaignEmailDraft
+        key={JSON.stringify([scope, campaign.title, campaign.instructions, campaign.targetDate, appUrl, recipients])}
+        campaign={campaign} recipients={recipients} appUrl={appUrl} />}
+    </>}
     <Dialog open={confirming} onOpenChange={(_, data) => { if (!data.open && !writing) setConfirming(false); }}>
       <DialogSurface><DialogBody><DialogTitle>Record a maker notification request?</DialogTitle>
         <DialogContent className={styles.section}>
