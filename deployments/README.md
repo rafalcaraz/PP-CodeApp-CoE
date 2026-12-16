@@ -3,8 +3,8 @@
 Deployable applications and their backends have independent identities and
 lifecycles. Sharing a repository does not make them one deployment.
 
-**Installing Maker Attestation?** Start with the
-[deployment quick-start](../Maker-Attestation-CMR/README.md#deploy-the-maker-app).
+**Installing or updating Maker Attestation?** Start with the
+[matching downloads and install/update guide](maker-attestation.md).
 This guide covers the additional validation, isolation and recovery details.
 
 | Unit | Source | Deployment mechanism | Dependencies |
@@ -163,6 +163,33 @@ runtime. "Standalone" means independently deployable, not unauthenticated or
 free of connector/data permissions.
 
 ## Promotion, updates and recovery
+
+### GitHub release completeness
+
+`attestation-release.json` binds the managed backend, managed CoE and tagged
+native CMR source into one release set. CI checks the source versions and
+required Item columns. The CoE publication workflow additionally downloads the
+already-published matching backend ZIP, verifies its GitHub SHA-256 digest,
+managed solution identity/version, actual Item schema and exact source-tag
+revision before creating the CoE release.
+
+Publish the backend's genuine verified managed export first, with release
+notes linking the matching CoE release and CMR source/deployment guide.
+Then dispatch the selected CoE workflow from that same approved `main`
+revision. Inspect the downloaded final assets and both release links before
+declaring the release complete. Keep unfinished releases visibly identified;
+never substitute a source merge, old ZIP or tenant-bound CMR package.
+
+Local artifact preflight:
+
+```powershell
+python scripts\attestation_release.py --source-check --backend-zip "<managed-backend.zip>" --coe-zip "<managed-coe.zip>"
+```
+
+When schema or client requirements change, update the release set and versions
+together. Source validation is not destination import/consent acceptance.
+
+### Protected promotion and recovery
 
 Push feature branches and target feature PRs at `dev`; never push directly to
 `dev` or `main`. Permission to push is not permission to merge, release or change
