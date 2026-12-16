@@ -23,6 +23,8 @@ MANIFEST = {
     "cmr": {"sourcePath": "Maker-Attestation-CMR", "sourceTag": "maker-attestation-v2.0.1.0"},
     "requiredItemColumns": ["msftcsa_resourcenavigation"],
 }
+OUTREACH_COLUMNS = ["msftcsa_emailtemplate", "msftcsa_manualoutreach"]
+OUTREACH_MANIFEST = {**MANIFEST, "requiredCampaignColumns": OUTREACH_COLUMNS}
 SHA = "a" * 40
 
 
@@ -39,12 +41,13 @@ def item_xml(columns=("msftcsa_resourcenavigation",), entity="msftcsa_Attestatio
 
 
 def package(component=None, *, columns=("msftcsa_resourcenavigation",),
-            entity="msftcsa_AttestationItem", managed="1", extra=""):
+            entity="msftcsa_AttestationItem", managed="1", extra="", campaign_columns=None):
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:
         archive.writestr("solution.xml", solution_xml(component or MANIFEST["backend"], managed))
         archive.writestr("customizations.xml",
-                         f"<ImportExportXml><Entities>{item_xml(columns, entity)}</Entities>"
+                         f"<ImportExportXml><Entities>{item_xml(columns, entity)}"
+                         f"{item_xml(campaign_columns, 'msftcsa_AttestationCampaign') if campaign_columns is not None else ''}</Entities>"
                          f"{extra}</ImportExportXml>")
     return output.getvalue()
 
@@ -60,6 +63,58 @@ def published(payload):
 
 
 class AttestationReleaseTests(unittest.TestCase):
+    def test_outreach_manifest_is_additive_but_requires_both_safe_campaign_columns_when_present(self):
+        guard.validate_manifest(copy.deepcopy(MANIFEST))
+        guard.validate_manifest(copy.deepcopy(OUTREACH_MANIFEST))
+        for columns in (None, [], ["msftcsa_emailtemplate"], OUTREACH_COLUMNS * 2,
+                        [*OUTREACH_COLUMNS, "../unsafe"], [*OUTREACH_COLUMNS, 1]):
+            with self.subTest(columns=columns), self.assertRaises(ValueError):
+                guard.validate_manifest({**MANIFEST, "requiredCampaignColumns": columns})
+
+    def test_actual_backend_zip_requires_campaign_attributes_not_item_or_arbitrary_xml(self):
+        payload = package(campaign_columns=OUTREACH_COLUMNS)
+        guard.verify_package(payload, MANIFEST["backend"], MANIFEST["requiredItemColumns"],
+                             campaign_columns=OUTREACH_COLUMNS)
+        for payload in (
+            package(), package(campaign_columns=[]),
+            package(campaign_columns=["msftcsa_emailtemplate"]),
+            package(columns=[*MANIFEST["requiredItemColumns"], *OUTREACH_COLUMNS], campaign_columns=[]),
+            package(campaign_columns=[], extra=item_xml(OUTREACH_COLUMNS, "msftcsa_AttestationCampaign")),
+        ):
+            with self.subTest(digest=hashlib.sha256(payload).hexdigest()), self.assertRaises(ValueError):
+                guard.verify_package(payload, MANIFEST["backend"], MANIFEST["requiredItemColumns"],
+                                     campaign_columns=OUTREACH_COLUMNS)
+
+    def test_outreach_source_check_reads_both_entity_definitions(self):
+        def read(path):
+            if path.name == "Entity.xml":
+                return (item_xml(OUTREACH_COLUMNS, "msftcsa_AttestationCampaign")
+                        if "msftcsa_AttestationCampaign" in path.parts else item_xml()).encode()
+            return solution_xml(MANIFEST["backend" if "maker-attestation" in path.parts else "coe"])
+        with patch.object(Path, "read_bytes", autospec=True, side_effect=read) as reads, \
+                patch.object(Path, "is_dir", return_value=True):
+            guard.source_check(OUTREACH_MANIFEST)
+        self.assertEqual(len(reads.call_args_list), 5)
+        with patch.object(Path, "read_bytes", autospec=True, side_effect=lambda path:
+                          item_xml([], "msftcsa_AttestationCampaign").encode()
+                          if "msftcsa_AttestationCampaign" in path.parts else read(path)), \
+                self.assertRaisesRegex(ValueError, "Campaign is missing required columns"):
+            guard.source_check(OUTREACH_MANIFEST)
+
+    def test_outreach_checks_propagate_to_cli_and_published_asset_validation(self):
+        payload = package(campaign_columns=OUTREACH_COLUMNS)
+        with patch.object(guard, "load_manifest", return_value=OUTREACH_MANIFEST), \
+                patch.object(Path, "read_bytes", return_value=payload), \
+                patch.object(guard, "verify_package") as verify:
+            guard.main(["--backend-zip", "backend.zip"])
+        self.assertEqual(verify.call_args.kwargs["campaign_columns"], OUTREACH_COLUMNS)
+        with patch.object(guard, "github", side_effect=[
+            published(payload), {"object": {"type": "commit", "sha": SHA}},
+        ]), patch.object(guard.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=payload)), \
+                patch.object(guard, "verify_package") as verify:
+            guard.check_published_backend(OUTREACH_MANIFEST, "owner/repo", SHA)
+        self.assertEqual(verify.call_args.args[4], OUTREACH_COLUMNS)
+
     def test_strict_manifest_rejects_unsafe_and_inconsistent_inputs(self):
         guard.validate_manifest(copy.deepcopy(MANIFEST))
         for path, invalid in (

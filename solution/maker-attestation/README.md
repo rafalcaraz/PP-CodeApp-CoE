@@ -135,6 +135,36 @@ nor response permissions nor the notification JSON contract below.
 
 ### Maker outreach and user-owned flows
 
+#### Manual-outreach additions in 2.1.0.0
+
+The native CMR Administration workspace uses two additional nullable Campaign
+memo columns. Install the matching **2.1.0.0** managed backend before updating
+CMR; these are **not included in the older 2.0.1.0 ZIP**:
+
+| Logical name | Contents |
+|---|---|
+| `msftcsa_emailtemplate` | Bounded versioned JSON containing the shared subject, constrained rich-text document, confirmed CMR play URL and revision. |
+| `msftcsa_manualoutreach` | Bounded versioned JSON retaining only the latest manual-contact record for each captured maker. |
+
+Both remain administrator-only because they belong to Campaign, not maker-owned
+Items. No third table, role grant or sender is added. A manual mark records an
+administrator's statement, address snapshot, time, template and assignment
+context; it is not evidence that email was sent or delivered and is not a
+tamper-proof audit log. App-managed validation and conditional writes do not
+create server-side column restrictions.
+
+Writes use the Campaign ETag to prevent silent overwrites between administrators,
+then verify readback. Missing schema/ETags, stale recipients, concurrent edits and
+storage limits are explicit errors. Bulk marks cover only a confirmed frozen
+recipient subset. New/reopened assignments or changed addresses do not inherit
+an apparently current send mark. Corrections retain no full event history.
+
+Rich-text content is constrained and validated before generating HTML/plain text.
+Generic BCC bodies contain no maker-specific resource lists; individual drafts
+include only that maker's current assignments. No copy action records a manual
+mark or updates the notification-request fields below. The outreach-specific
+schema check must not block ordinary maker reviews on older installations.
+
 The creation handoff can copy ready maker addresses, a spreadsheet-safe recipient
 table and excluded resources. The campaign workspace resolves only captured
 current-assignment identities, on explicit request. Missing users, disabled

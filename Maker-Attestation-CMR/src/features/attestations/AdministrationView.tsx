@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
   Field, Input, Select, Spinner, Tab, TabList, Table, TableBody, TableCell, TableHeader,
@@ -8,6 +8,8 @@ import { formatCampaignTargetDate, type AttestationCampaignView, type Attestatio
 import { ErrorPane, LoadingPane } from "../../shared/Status";
 import { closeCampaign, loadCampaignItems, loadCampaigns, reopenReview } from "./data";
 import { choiceLabels, resourceLabel } from "./model";
+
+const CampaignOutreach = lazy(() => import("./CampaignOutreach").then((module) => ({ default: module.CampaignOutreach })));
 
 type Action = { kind: "close"; campaign: AttestationCampaignView } | { kind: "reopen"; item: AttestationItemView };
 const useStyles = makeStyles({
@@ -25,12 +27,15 @@ const useStyles = makeStyles({
   empty: { padding: tokens.spacingHorizontalXL },
 });
 
-export function AdministrationView({ initialCampaignId }: { initialCampaignId?: string }) {
+export function AdministrationView({ initialCampaignId, onNavigationBlockedChange }: {
+  initialCampaignId?: string; onNavigationBlockedChange?: (blocked: boolean) => void;
+}) {
   const styles = useStyles();
   const [campaigns, setCampaigns] = useState<AttestationCampaignView[]>([]);
   const [selectedId, setSelectedId] = useState(initialCampaignId ?? "");
   const [items, setItems] = useState<AttestationItemView[]>([]);
   const [revision, setRevision] = useState(0);
+  const [workspace, setWorkspace] = useState("responses"), [outreachBlocked, setOutreachBlocked] = useState(false);
   const [listBusy, setListBusy] = useState(true), [detailBusy, setDetailBusy] = useState(true);
   const [listError, setListError] = useState<unknown>(null), [detailError, setDetailError] = useState<unknown>(null);
   const [tab, setTab] = useState("current"), [filter, setFilter] = useState("all"), [search, setSearch] = useState("");
@@ -38,6 +43,10 @@ export function AdministrationView({ initialCampaignId }: { initialCampaignId?: 
   const [writing, setWriting] = useState(false), [notice, setNotice] = useState("");
   const busy = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    onNavigationBlockedChange?.(outreachBlocked);
+    return () => onNavigationBlockedChange?.(false);
+  }, [outreachBlocked, onNavigationBlockedChange]);
   const selected = campaigns.find((campaign) => campaign.campaignId === selectedId);
 
   useEffect(() => {
@@ -96,13 +105,13 @@ export function AdministrationView({ initialCampaignId }: { initialCampaignId?: 
   return <section className={styles.page} aria-label="Attestation administration">
     <header className={styles.section}>
       <div className={styles.heading}><Title1 as="h1">Attestation administration</Title1>
-        <Button disabled={listBusy || writing} onClick={refresh}>Refresh campaigns</Button></div>
+        <Button disabled={listBusy || writing || outreachBlocked} onClick={refresh}>Refresh campaigns</Button></div>
       <Text className={styles.secondary}>Track who has responded, inspect their decisions and comments, and preserve the history when a review is reopened.</Text>
     </header>
     {notice && <Text role="status">{notice}</Text>}
     {listBusy ? <LoadingPane /> : listError ? <ErrorPane error={listError} /> : campaigns.length === 0 ?
       <Text>No campaigns yet. Create a campaign from a complete Maker Research result in PP CoE.</Text> : <>
-      <Field label="Campaign"><Select value={selectedId} disabled={writing} onChange={(_, data) => {
+      <Field label="Campaign"><Select value={selectedId} disabled={writing || outreachBlocked} onChange={(_, data) => {
         setSelectedId(data.value); setItems([]); setDetailBusy(true); setDetailError(null); setNotice("");
       }}>
         {campaigns.map((campaign) => <option key={campaign.campaignId} value={campaign.campaignId}>
@@ -112,7 +121,7 @@ export function AdministrationView({ initialCampaignId }: { initialCampaignId?: 
       {!selected ? <Text>The requested campaign is not available to your account.</Text> : <section className={styles.section} aria-label="Campaign responses">
         <div className={styles.heading}><Text as="h2" size={500} weight="semibold">{selected.title}</Text>
           <div className={styles.tools}><Badge>{selected.phase}</Badge>
-            <Button disabled={writing || detailBusy || selected.phase === "closed"} onClick={() => {
+            <Button disabled={writing || detailBusy || outreachBlocked || selected.phase === "closed"} onClick={() => {
               setActionError(null); setAction({ kind: "close", campaign: selected });
             }}>Close campaign</Button></div></div>
         <Text className={styles.secondary}>Snapshot captured {selected.capturedAt ? new Date(selected.capturedAt).toLocaleString() : "not yet"}.
@@ -124,7 +133,15 @@ export function AdministrationView({ initialCampaignId }: { initialCampaignId?: 
           <pre className={styles.code}>{selected.queryText || "No readable query was archived."}</pre>
           <pre className={styles.code}>{selected.scopeJson}</pre>
         </details>
-        {detailBusy ? <LoadingPane /> : detailError ? <ErrorPane error={detailError} /> : <>
+        <TabList aria-label="Campaign workspace" selectedValue={workspace} onTabSelect={(_, data) => setWorkspace(String(data.value))}>
+          <Tab value="responses" disabled={outreachBlocked}>Responses</Tab>
+          <Tab value="outreach" disabled={outreachBlocked}>Maker outreach</Tab>
+        </TabList>
+        {workspace === "outreach" ? <Suspense fallback={<LoadingPane />}>
+          <CampaignOutreach key={`${selected.campaignId}:${selected.phase}`}
+            campaign={selected} onNavigationBlockedChange={setOutreachBlocked} />
+        </Suspense> :
+          detailBusy ? <LoadingPane /> : detailError ? <ErrorPane error={detailError} /> : <>
           <Text weight="semibold">{responded.length} of {current.length} current assignments have a response; {current.length - responded.length} have no response.</Text>
           <Text>{current.filter((item) => item.choice === "keep").length} Keep, {current.filter((item) => item.choice === "retire").length} Retire, {current.filter((item) => item.choice === "not-mine").length} Not mine. Previous cycles do not inflate these totals.</Text>
           <TabList selectedValue={tab} onTabSelect={(_, data) => setTab(String(data.value))}>

@@ -53,6 +53,26 @@ export async function closeCampaign(campaignId: string) {
   return attestation.close(campaignId);
 }
 
+export async function loadOutreach(campaignId: string) {
+  await administrator();
+  return attestation.loadOutreach(campaignId);
+}
+
+export async function saveOutreachTemplate(...args: Parameters<typeof attestation.saveOutreachTemplate>) {
+  await administrator();
+  return attestation.saveOutreachTemplate(...args);
+}
+
+export async function markOutreach(...args: Parameters<typeof attestation.markOutreach>) {
+  await administrator();
+  return attestation.markOutreach(...args);
+}
+
+export async function clearOutreach(...args: Parameters<typeof attestation.clearOutreach>) {
+  await administrator();
+  return attestation.clearOutreach(...args);
+}
+
 export async function submitReview(submission: AttestationSubmission) {
   await signedInIdentity();
   return attestation.submit(submission);

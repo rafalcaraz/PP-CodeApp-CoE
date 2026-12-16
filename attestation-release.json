@@ -2,19 +2,20 @@
   "schemaVersion": 1,
   "backend": {
     "solution": "MakerAttestation",
-    "version": "2.0.1.0",
-    "tag": "maker-attestation-v2.0.1.0",
-    "asset": "MakerAttestation_v2.0.1.0_managed.zip"
+    "version": "2.1.0.0",
+    "tag": "maker-attestation-v2.1.0.0",
+    "asset": "MakerAttestation_v2.1.0.0_managed.zip"
   },
   "coe": {
     "solution": "PPCoECodeApp",
-    "version": "1.4.1.0",
-    "tag": "coe-v1.4.1.0",
-    "asset": "PPCoECodeApp_v1.4.1.0_managed.zip"
+    "version": "1.4.2.0",
+    "tag": "coe-v1.4.2.0",
+    "asset": "PPCoECodeApp_v1.4.2.0_managed.zip"
   },
   "cmr": {
     "sourcePath": "Maker-Attestation-CMR",
-    "sourceTag": "maker-attestation-v2.0.1.0"
+    "sourceTag": "maker-attestation-v2.1.0.0"
   },
-  "requiredItemColumns": ["msftcsa_resourcenavigation"]
+  "requiredItemColumns": ["msftcsa_resourcenavigation"],
+  "requiredCampaignColumns": ["msftcsa_emailtemplate", "msftcsa_manualoutreach"]
 }

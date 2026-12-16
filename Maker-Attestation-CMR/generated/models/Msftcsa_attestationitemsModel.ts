@@ -31,6 +31,10 @@ export interface Msftcsa_attestationitemsBase {
   msftcsa_assignmentkey: string;
   msftcsa_attestationitemid: string;
   'msftcsa_Campaign@odata.bind': string;
+  msftcsa_campaigninstructions?: string;
+  msftcsa_campaignphase?: number;
+  msftcsa_campaigntargetdate?: string;
+  msftcsa_campaigntitle?: string;
   msftcsa_comment?: string;
   msftcsa_cycle: number;
   msftcsa_decision?: Msftcsa_attestationitemsmsftcsa_decision;
@@ -38,10 +42,15 @@ export interface Msftcsa_attestationitemsBase {
   msftcsa_environmentname?: string;
   msftcsa_iscurrent?: boolean;
   msftcsa_name?: string;
+  msftcsa_observedresponserevision?: string;
   msftcsa_resourceidentifier: string;
   msftcsa_resourcename?: string;
+  msftcsa_resourcenavigation?: string;
   msftcsa_resourcetype: string;
+  msftcsa_responserevision?: string;
   msftcsa_responsibleobjectkey: string;
+  msftcsa_retirementobservation?: string;
+  msftcsa_retirementstate?: string;
   msftcsa_submissionkey?: string;
   'msftcsa_SubmittedBy@odata.bind'?: string;
   msftcsa_submittedon?: string;
