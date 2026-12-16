@@ -7,9 +7,9 @@ not independently chosen "latest" files:
 
 | Component | Matching release |
 |---|---|
-| Dataverse backend | [MakerAttestation 2.0.1.0](../../../releases/tag/maker-attestation-v2.0.1.0) |
-| CoE campaign writer | [PPCoECodeApp 1.4.1.0](../../../releases/tag/coe-v1.4.1.0) |
-| Native CMR app source | The `maker-attestation-v2.0.1.0` tag in this repository |
+| Dataverse backend | [MakerAttestation 2.1.0.0](../../../releases/tag/maker-attestation-v2.1.0.0) |
+| CoE campaign writer | [PPCoECodeApp 1.4.2.0](../../../releases/tag/coe-v1.4.2.0) |
+| Native CMR app source | The `maker-attestation-v2.1.0.0` tag in this repository |
 
 Import the **backend first**, then CoE, into the same environment. Bind CoE's
 connection references to that destination's connections. CMR is installed
@@ -21,13 +21,24 @@ update without uninstalling the solution, then reload the published app.
 If the column exists, inspect the underlying error for read permissions or a
 wrong Dataverse binding. Do not remove the schema check or delete data.
 
+**Updating for manual maker outreach?** Import backend **2.1.0.0 first**:
+2.0.1.0 does not contain Campaign's `msftcsa_emailtemplate` and
+`msftcsa_manualoutreach` memo columns. Then update CoE and deploy the tagged
+CMR source to your **existing app ID**, following Future updates below.
+In published CMR, open **Administration > campaign > Maker outreach**.
+Verify the formal email starts with Hello, the Maker Message and target date;
+enter your destination's CMR play URL in **Attestation app link** and save.
+Reload to check the shared template persists. Copying content does not mark
+an email sent; manual marks are separate administrator statements, not delivery
+evidence. No mail permission, sender, new role or third table is required.
+
 ## First installation
 
 Install Git and **Node.js 24.11+**. Use PowerShell, replace the placeholders,
 and stop on any command error. Use a separate folder for each destination.
 
 ```powershell
-$release = "maker-attestation-v2.0.1.0"
+$release = "maker-attestation-v2.1.0.0"
 $admin = "<destination-admin-UPN>"
 $environmentId = "<destination-environment-GUID>"
 $backup = "C:\CMR-backups\validation-tenant"
@@ -82,12 +93,23 @@ private files or use another tenant's configuration.
 Import any required backend/CoE updates first. Choose the new approved release
 tag from its release notes; keep using the **same existing CMR app**.
 
-**Have the folder?** Update its source to that tag, preserve its private
-configuration, and restore dependencies if the lockfiles changed.
+**Have the folder?** From that destination's repository root:
+
+```powershell
+git fetch origin --tags
+git checkout --detach maker-attestation-v2.1.0.0
+npm --prefix .\packages\attestation-contract ci
+npm --prefix .\Maker-Attestation-CMR ci
+Set-Location .\Maker-Attestation-CMR
+```
+
+Stop if Git reports local changes; preserve private configuration. This release
+adds editor dependencies, so restore both lockfiles before deploying.
 
 **Deleted the folder?** Repeat the clone/install commands above using the chosen
-tag, but **do not run `app init` or `app add data-source`**. Restore this
-destination's backup from inside `Maker-Attestation-CMR`:
+tag, but **do not run `app init` or repeat first-install registration**. Restore
+this destination's backup from inside `Maker-Attestation-CMR`. Use the explicit
+registration workaround below only for the matching refresh error:
 
 ```powershell
 Copy-Item "$backup\ms.config.json" .\ms.config.json
@@ -112,13 +134,40 @@ artifact/receipt and checking nobody deployed newer work:
 
 ```powershell
 npx ms app refresh data-source
+```
+
+Stop on a refresh failure before deploying. **Reported with Managed Apps CLI
+0.30.0:** refresh can process the same table twice, with one path incorrectly
+using the entity-set name `msftcsa_attestationitems` as a logical table name.
+That path can return a misleading 404 even when the singular table exists and
+another refresh path succeeds. A partial success is not sufficient.
+
+For **this specific plural-name 404**, first confirm the singular table exists
+in the verified destination. From the existing app folder, refresh its
+registration explicitly using the **singular logical name**:
+
+```powershell
+npx ms app add data-source --connector shared_commondataserviceforapps --as action --dataverse-environment-id $environmentId --table msftcsa_attestationitem --use-sso
+npx ms app info --app $appId --environment-id $environmentId --json
+npx ms app info --json
+```
+
+Confirm registration succeeds and both lookups still match the original app,
+environment and intended Dataverse destination before continuing. This updates
+the existing app's registration; **do not recreate the app or uninstall the
+backend**. Stop on any remaining failure or identity mismatch. Do not treat
+unrelated 404s, permissions errors or missing schema as this CLI issue.
+
+After a successful normal refresh or the verified workaround:
+
+```powershell
 npx ms app deploy
 npx ms app info --json
 npx ms app play
 ```
 
-Stop if any data-source refresh fails. Verify the published version and use
-the host's **Refresh** if offered. Refresh the backup after success.
+Verify the published version and use the host's **Refresh** if offered.
+Refresh the backup after success.
 
 **Lost the backup too?** App/environment IDs support lookup, but the pinned CLI
 cannot clone our `--repo none` apps or restore all bindings in one command.

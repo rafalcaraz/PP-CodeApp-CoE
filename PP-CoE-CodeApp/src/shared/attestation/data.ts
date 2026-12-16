@@ -30,5 +30,9 @@ export const attestation = createAttestationRowsClient({
   async get(table, id) { return accepted(await client.retrieveRecordAsync<Record<string, unknown>>(table, id)); },
   async create(table, row) { accepted(await client.createRecordAsync(table, row)); },
   async update(table, id, changes) { accepted(await client.updateRecordAsync(table, id, changes)); },
+  async updateConditional() {
+    // The native-table SDK currently exposes no If-Match header on updateRecordAsync.
+    throw new Error("Conditional Campaign writes are unavailable in this CoE transport. Use native CMR Administration; no unguarded outreach update was attempted.");
+  },
   async delete(table, id) { accepted(await client.deleteRecordAsync(table, id)); },
 });

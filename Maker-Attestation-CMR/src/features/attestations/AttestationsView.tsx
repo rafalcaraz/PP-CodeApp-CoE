@@ -50,6 +50,7 @@ export function AttestationsView() {
   const [revision, setRevision] = useState(0);
   const [tab, setTab] = useState("pending");
   const [workspace, setWorkspace] = useState("administration");
+  const [adminNavigationBlocked, setAdminNavigationBlocked] = useState(false);
   const [search, setSearch] = useState("");
   const [resourceFilter, setResourceFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all"), [page, setPage] = useState(0);
@@ -117,11 +118,11 @@ export function AttestationsView() {
   return <section className={styles.page} aria-label="Maker attestation workspace">
     {identity?.canAdminister === true && !loading && !error && <TabList aria-label="App experience"
       selectedValue={workspace} onTabSelect={(_, data) => { setWorkspace(String(data.value)); clearSelection(); }}>
-      <Tab value="administration" disabled={bulkBusy}>Administration</Tab><Tab value="reviews" disabled={bulkBusy}>My reviews</Tab>
+      <Tab value="administration" disabled={bulkBusy || adminNavigationBlocked}>Administration</Tab><Tab value="reviews" disabled={bulkBusy || adminNavigationBlocked}>My reviews</Tab>
     </TabList>}
     {administration ? <>
       <Text size={200} className={styles.secondary}>Signed in as {identity.displayName}. Administrator access is verified by Dataverse.</Text>
-      <AdministrationView initialCampaignId={selector.campaignId} />
+      <AdministrationView initialCampaignId={selector.campaignId} onNavigationBlockedChange={setAdminNavigationBlocked} />
     </> : <section className={styles.page} aria-label="Your resource reviews">
     <div className={styles.heading}>
       <div className={styles.intro}>

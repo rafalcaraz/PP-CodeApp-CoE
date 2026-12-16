@@ -6,6 +6,7 @@ import {
 import type { AttestationSubmission, CampaignSeed, CampaignNotificationRecipient } from "./index.ts";
 import { currentRetirementObservation } from "./index.ts";
 import type { AttestationItemView, RetirementObservation } from "./index.ts";
+import { createOutreachClient } from "./outreach-store.ts";
 
 type Row = Record<string, unknown>;
 export interface AttestationListOptions {
@@ -55,6 +56,7 @@ export interface AttestationRows {
   get(table: string, id: string): Promise<Row>;
   create(table: string, row: Row): Promise<void>;
   update(table: string, id: string, changes: Row): Promise<void>;
+  updateConditional?(table: string, id: string, changes: Row, etag: string): Promise<void>;
   delete?(table: string, id: string): Promise<void>;
   updateBatch?(table: string, updates: AttestationBatchUpdate[]): Promise<void>;
 }
@@ -325,6 +327,14 @@ export function createAttestationRowsClient(store: AttestationRows) {
       !row.navigationIssue && JSON.stringify(row.navigation ?? null) === JSON.stringify(resource.navigation ?? null);
   }
   return {
+    ...createOutreachClient(store, {
+      administrator,
+      async currentItems(campaignId) {
+        return (await all(items, `_msftcsa_campaign_value eq ${id(campaignId)} and msftcsa_iscurrent eq true`)).map(item);
+      },
+      users: (objectId) => all("systemusers", `azureactivedirectoryobjectid eq ${id(objectId)}`, undefined,
+        ["systemuserid", "azureactivedirectoryobjectid", "fullname", "internalemailaddress", "isdisabled", "accessmode", "applicationid"]),
+    }),
     identity,
     campaigns: campaignList,
     track,

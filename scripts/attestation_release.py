@@ -23,6 +23,7 @@ from release_management import github, managed_asset, verify_managed_zip
 
 ROOT = Path(__file__).resolve().parents[1]
 ITEM = "msftcsa_attestationitem"
+CAMPAIGN = "msftcsa_attestationcampaign"
 SOURCE_MANIFESTS = {
     "backend": ("solution/maker-attestation/src/Other/Solution.xml",),
     "coe": ("solution/src/Other/Solution.xml", "solution/managed/src/Other/Solution.xml"),
@@ -36,7 +37,8 @@ def exact_keys(value, keys):
 
 
 def validate_manifest(value):
-    exact_keys(value, ("schemaVersion", "backend", "coe", "cmr", "requiredItemColumns"))
+    keys = ("schemaVersion", "backend", "coe", "cmr", "requiredItemColumns")
+    exact_keys(value, (*keys, "requiredCampaignColumns") if isinstance(value, dict) and "requiredCampaignColumns" in value else keys)
     if type(value["schemaVersion"]) is not int or value["schemaVersion"] != 1:
         raise ValueError("Unsupported attestation release schemaVersion.")
     for key, solution, prefix in (
@@ -64,6 +66,14 @@ def validate_manifest(value):
             or len(set(columns)) != len(columns)
             or "msftcsa_resourcenavigation" not in columns):
         raise ValueError("requiredItemColumns must include msftcsa_resourcenavigation and safe unique names.")
+    if "requiredCampaignColumns" in value:
+        columns = value["requiredCampaignColumns"]
+        if (not isinstance(columns, list)
+                or any(not isinstance(column, str)
+                       or not re.fullmatch(r"msftcsa_[a-z][a-z0-9_]{0,90}", column) for column in columns)
+                or len(set(columns)) != len(columns)
+                or not {"msftcsa_emailtemplate", "msftcsa_manualoutreach"}.issubset(columns)):
+            raise ValueError("requiredCampaignColumns must include both manual outreach columns and safe unique names.")
     return value
 
 
@@ -98,20 +108,24 @@ def check_identity(root, component, managed=None):
         raise ValueError("Unexpected solution identity, version or package type.")
 
 
-def check_item_columns(entities, columns):
-    items = [entity for entity in entities if (entity.findtext("Name") or "").lower() == ITEM]
+def check_entity_columns(entities, columns, name, label):
+    items = [entity for entity in entities if (entity.findtext("Name") or "").lower() == name]
     if len(items) != 1:
-        raise ValueError("Expected exactly one Attestation Item entity.")
+        raise ValueError(f"Expected exactly one Attestation {label} entity.")
     definitions = items[0].findall("./EntityInfo/entity")
-    if len(definitions) != 1 or definitions[0].get("Name", "").lower() != ITEM:
-        raise ValueError("Unexpected Attestation Item entity definition.")
+    if len(definitions) != 1 or definitions[0].get("Name", "").lower() != name:
+        raise ValueError(f"Unexpected Attestation {label} entity definition.")
     actual = {
         attribute.findtext("LogicalName")
         for attribute in definitions[0].findall("./attributes/attribute")
     }
     missing = set(columns) - actual
     if missing:
-        raise ValueError(f"Attestation Item is missing required columns: {', '.join(sorted(missing))}.")
+        raise ValueError(f"Attestation {label} is missing required columns: {', '.join(sorted(missing))}.")
+
+
+def check_item_columns(entities, columns):
+    check_entity_columns(entities, columns, ITEM, "Item")
 
 
 def source_check(manifest, root=ROOT):
@@ -120,11 +134,14 @@ def source_check(manifest, root=ROOT):
             check_identity(xml(root.joinpath(*path.split("/")).read_bytes()), manifest[key])
     item = root / "solution" / "maker-attestation" / "src" / "Entities" / "msftcsa_AttestationItem" / "Entity.xml"
     check_item_columns([xml(item.read_bytes())], manifest["requiredItemColumns"])
+    if "requiredCampaignColumns" in manifest:
+        campaign = item.parent.parent / "msftcsa_AttestationCampaign" / "Entity.xml"
+        check_entity_columns([xml(campaign.read_bytes())], manifest["requiredCampaignColumns"], CAMPAIGN, "Campaign")
     if not (root / manifest["cmr"]["sourcePath"]).is_dir():
         raise ValueError("Native CMR source directory is missing.")
 
 
-def verify_package(payload, component, columns=None, digest=None):
+def verify_package(payload, component, columns=None, digest=None, campaign_columns=None):
     if digest is not None and digest != "sha256:" + hashlib.sha256(payload).hexdigest():
         raise ValueError("Managed release ZIP does not match GitHub's asset digest.")
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
@@ -135,8 +152,12 @@ def verify_package(payload, component, columns=None, digest=None):
             return xml(archive.read(matches[0]))
 
         check_identity(read_xml("solution.xml"), component, "1")
-        if columns is not None:
-            check_item_columns(read_xml("customizations.xml").findall("./Entities/Entity"), columns)
+        if columns is not None or campaign_columns is not None:
+            entities = read_xml("customizations.xml").findall("./Entities/Entity")
+            if columns is not None:
+                check_item_columns(entities, columns)
+            if campaign_columns is not None:
+                check_entity_columns(entities, campaign_columns, CAMPAIGN, "Campaign")
     verify_managed_zip(
         payload, component["solution"], component["version"],
         digest or "sha256:" + hashlib.sha256(payload).hexdigest(),
@@ -178,7 +199,8 @@ def check_published_backend(manifest, repo, commit):
     )
     if result.returncode:
         raise RuntimeError("Could not download the published backend asset using gh.")
-    verify_package(result.stdout, backend, manifest["requiredItemColumns"], asset["digest"])
+    verify_package(result.stdout, backend, manifest["requiredItemColumns"], asset["digest"],
+                   manifest.get("requiredCampaignColumns"))
 
 
 def main(argv=None):
@@ -201,7 +223,8 @@ def main(argv=None):
     for key, path in (("backend", args.backend_zip), ("coe", args.coe_zip)):
         if path:
             verify_package(path.read_bytes(), manifest[key],
-                           manifest["requiredItemColumns"] if key == "backend" else None)
+                           manifest["requiredItemColumns"] if key == "backend" else None,
+                           campaign_columns=manifest.get("requiredCampaignColumns") if key == "backend" else None)
     if args.check_published_backend:
         check_published_backend(manifest, args.repo, args.commit)
     print("Attestation release checks passed (no deployment or publication performed).")

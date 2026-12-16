@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { defaultOutreachTemplate } from "@ppcoe/attestation-contract/outreach";
 const { list, update, get, create, remove, getContext } = vi.hoisted(() => ({
   list: vi.fn(), update: vi.fn(), get: vi.fn(), create: vi.fn(), remove: vi.fn(), getContext: vi.fn(),
 }));
@@ -37,4 +38,18 @@ it("prefers an SDK-provided token while keeping an opaque cookie and original ap
   expect(await attestation.groups("11111111-1111-4111-8111-111111111111")).toEqual([]);
   expect(list.mock.calls[1][1].skipToken).toBe(cookie);
   expect(list.mock.calls[1][1].apply).toBe(list.mock.calls[0][1].apply);
+});
+it("fails closed for conditional outreach saves because the native-table SDK cannot carry If-Match", async () => {
+  const campaignId = "11111111-1111-4111-8111-111111111111";
+  list.mockImplementation(async (table: string) => ({ success: true, data: table === "systemusers" ? [{
+    systemuserid: campaignId, azureactivedirectoryobjectid: campaignId, fullname: "Synthetic admin",
+    systemuserroles_association: [{ name: "Maker Attestation Administrator" }],
+  }] : [] }));
+  get.mockResolvedValue({ success: true, data: { msftcsa_attestationcampaignid: campaignId,
+    msftcsa_phase: 937670001, "@odata.etag": 'W/"51"' } });
+  const state = await attestation.loadOutreach(campaignId);
+  const template = { ...defaultOutreachTemplate({ campaignId, title: "Synthetic", phase: "active" }),
+    appUrl: `https://play.managedapps.cloud.microsoft/apps/${campaignId}` };
+  await expect(attestation.saveOutreachTemplate(campaignId, template, state.etag)).rejects.toThrow("Use native CMR Administration");
+  expect(update).not.toHaveBeenCalled();
 });

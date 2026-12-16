@@ -158,9 +158,47 @@ client version; old assignments may leave the memo empty. New captured metadata
 is copied to successor cycles without rerunning inventory.
 
 The separate admin description stays on the Campaign and is not copied into
-maker assignments. Expanded contact handoff and notification-request controls
-live in the CoE campaign workspace, including per-maker linked email drafts for
-manual copying; this app does not send email or install flows.
+maker assignments. CoE retains its contact handoff, per-maker linked email drafts
+and separate notification-request placeholder. This app does not send email or
+install flows.
+
+### Manual maker outreach (backend 2.1.0.0)
+
+The source version adds **Administration -> campaign -> Maker outreach**.
+It requires the additive Campaign columns `msftcsa_emailtemplate` and
+`msftcsa_manualoutreach`; the older 2.0.1.0 backend ZIP does not contain them.
+Do not deploy this workspace against that ZIP or manually remove its upgrade
+check. Publish and install a matching verified backend release before rollout.
+Ordinary My reviews remains independent of this outreach-specific schema.
+
+Administrators save one shared subject and rich-text message per campaign,
+including highlighting, lists and HTTPS links. The default email starts with
+**Hello,**, uses the campaign's **Maker Message**, and includes its advisory
+target date and a **Review and attest** link. Administrators paste the CMR play
+URL into **Attestation app link**; it is saved with the campaign template,
+separately from editable message content. Generated resource lists and the
+review link cannot be edited out of the draft.
+
+- **BCC message** copies a generic message and only selected ready addresses.
+  It does not disclose maker identities or resource lists in the body.
+- **Individual maker** prepares that maker's current captured assignments and
+  their resource links. Never paste an individual draft into a multi-maker BCC
+  message.
+- **Copy formatted email**, plain-text and subject/address copying prepare
+  clipboard content only. Paste into your mail client and send there yourself.
+  Formatted clipboard support varies by host; failures remain visible.
+- After sending outside the app, explicitly mark the confirmed recipient subset
+  **sent manually**. This records the latest address, time and administrator,
+  not actual sending, delivery or receipt. Copying never marks anything sent.
+
+Dataverse-reported work addresses are resolved from captured responsible makers.
+Missing, disabled, noninteractive, invalid and duplicate-address cases need
+separate review; no UPN fallback, reassignment or automatic role grant is used.
+The latest manual-contact record survives reloads and is shared by administrators.
+Changed addresses or assignment cycles need renewed review. Clearing a mistaken
+mark is a correction, not an unsend action; this is not a full email history.
+Both template and manual-contact state remain on the administrator-only Campaign.
+They do not change maker decisions, campaign phase or CoE notification requests.
 
 Normal Dataverse row security enforces assignment ownership; hiding rows in
 React is not access control.
