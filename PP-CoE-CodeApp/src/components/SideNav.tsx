@@ -440,6 +440,7 @@ export function SideNav() {
             {!isCollapsed && (
               <TabList
                 id={sectionId}
+                aria-label={section.label || "General navigation"}
                 className={mergeClasses(styles.tabList, hasHeader && styles.groupedTabList)}
                 vertical
                 // Each TabList is independent; only the list owning the active

@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useId, useMemo, useState } from "react";
 import { Button, Checkbox, Field, Input, Select, Text } from "@fluentui/react-components";
 import {
@@ -74,11 +75,11 @@ export function ConsumptionFamily({ rows, inventory, family, metric, filter, onC
     <Text as="h3" size={500} weight="semibold">Deployment comparison</Text>
     {onReport && <Button className={styles.button} onClick={onReport}>Create maker report</Button>}
     <Text className={styles.muted}>Current schema: {family}</Text>
-    {showDetails && <details><summary>About identity and temporary labels</summary>
+    {showDetails && <Disclosure summary={"About identity and temporary labels"}>
       <Text className={styles.coverage}>Exact environment + resource ID matches connect this report to current agent schemas. Matching schemas are family candidates, not a verified ALM pipeline. Current identity is applied to historical usage; missing activity does not prove deployment absence.</Text>
       {inventory && <Text as="p" size={200}>Inventory loaded {inventory.loadedAt}. Selections and labels are temporary; labels do not establish development effort, runtime or historical stage.</Text>}
-    </details>}
-    <details><summary>Environments: {environments.filter((env) => selectedIds.includes(env.id)).length} of {environments.length} selected</summary>
+    </Disclosure>}
+    <Disclosure open summary={<>Environments: {environments.filter((env) => selectedIds.includes(env.id)).length} of {environments.length} selected</>}>
     <div className={styles.list}>
     <div className={styles.row}>
       <Button onClick={() => { onChange({ environmentIds: undefined, environmentId: undefined, resourceKey: undefined }); setPage(0); }}>Select all environments</Button>
@@ -104,7 +105,7 @@ export function ConsumptionFamily({ rows, inventory, family, metric, filter, onC
       </div>)}
     </fieldset>
     </div>
-    </details>
+    </Disclosure>
     {focused && <div className={styles.row}>
       <Text weight="semibold">Focused environment: {focused.name}{stageLabels[focused.id] ? ` (${stageLabels[focused.id]})` : ""}</Text>
       <Button onClick={() => onChange({ environmentId: undefined, resourceKey: undefined })}>Back to selected environments</Button>
@@ -148,13 +149,13 @@ export function ConsumptionFamily({ rows, inventory, family, metric, filter, onC
         <Text>Page {currentPage + 1} of {Math.max(1, Math.ceil(analysis.matrix.length / 6))}</Text>
         <Button disabled={(currentPage + 1) * 6 >= analysis.matrix.length} onClick={() => setPage(currentPage + 1)}>Next family environments</Button>
       </div>
-      <details><summary>Separate environment charts</summary>
+      <Disclosure summary={"Separate environment charts"}>
         <Text size={200}>The six environments on this matrix page use the same vertical scale. Gaps remain unknown; each chart includes its values and report-day coverage.</Text>
         <div className={styles.comparisonGrid}>{visible.map((row) => <section key={row.env.id} className={styles.list} aria-label={`Daily comparison: ${row.env.name}`}>
           <Text as="h4" weight="semibold">{row.env.name}{stageLabels[row.env.id] ? ` (${stageLabels[row.env.id]})` : ""}</Text>
           {row.rows.length ? <ConsumptionLine buckets={row.daily} metric={metric} funding={false} domain={analysis.domain} /> : <Text>No reported activity</Text>}
         </section>)}</div>
-      </details>
+      </Disclosure>
     </>}
     {!!analysis.selected.length && <>
       <Field label="Deployment breakdown by"><Select value={dimension} onChange={(_, data) => {

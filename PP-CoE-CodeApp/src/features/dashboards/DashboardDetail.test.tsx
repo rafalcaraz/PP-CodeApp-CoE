@@ -78,7 +78,7 @@ describe("Native Consumption & Value dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Match report resources to inventory" }));
     await screen.findByRole("table", { name: "Schema family consumption" });
     fireEvent.click(within(screen.getByRole("table", { name: "Schema family consumption" })).getByRole("button", { name: "prefix_sample" }));
-    fireEvent.click(screen.getByText("Environments: 2 of 2 selected"));
+    expect(screen.getByRole("group", { name: "Environments in this comparison" })).toBeVisible();
     fireEvent.click(screen.getByRole("checkbox", { name: "Production" }));
     expect(screen.getByRole("region", { name: "Selected family credits" })).toHaveTextContent("50");
     fireEvent.change(screen.getByLabelText("Temporary stage for Development"), { target: { value: "Dev" } });
@@ -89,7 +89,7 @@ describe("Native Consumption & Value dashboard", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Funding" }));
     expect(screen.getByRole("region", { name: "PAYG credits consumed" })).toHaveTextContent("3");
     fireEvent.click(screen.getByRole("tab", { name: "Agent families" }));
-    fireEvent.click(screen.getByText("Environments: 1 of 2 selected"));
+    expect(screen.getByRole("group", { name: "Environments in this comparison" })).toBeVisible();
     expect(screen.getByLabelText("Temporary stage for Development")).toHaveValue("Dev");
     fireEvent.click(screen.getByRole("button", { name: "Clear environment selection" }));
     expect(screen.getByText(/Choose at least one environment/)).toBeInTheDocument();

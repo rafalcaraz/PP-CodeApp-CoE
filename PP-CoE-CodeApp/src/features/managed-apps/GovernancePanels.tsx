@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   Badge, Button, Caption1, Dialog, DialogActions, DialogBody, DialogContent,
@@ -43,7 +44,7 @@ export function EvidenceProblems({ evidence }: { evidence?: GroupEvidence }) {
   return <>
     {!evidence.details.ok && <ErrorPane title="Group properties unavailable" message={evidence.details.error} />}
     {!evidence.rulesets.ok && <><ErrorPane title="Group rules unavailable" message="The group rules request failed. ACP evidence is shown separately when available." />
-      <details><summary>Group rules technical detail</summary><Text>{evidence.rulesets.error}</Text></details></>}
+      <Disclosure summary={"Group rules technical detail"}><Text>{evidence.rulesets.error}</Text></Disclosure></>}
     {evidence.rulesets.ok && !!evidence.rulesets.data.unresolved.length && <Text>{evidence.rulesets.data.unresolved.length} rulesets have unresolved applicability. Only explicit Include / EnvironmentGroup settings are shown as group rules.</Text>}
     {!evidence.policies.ok && <ErrorPane title="Connector permissions unavailable" message={evidence.policies.error} />}
   </>;
@@ -82,11 +83,11 @@ export function GroupPanel({ group, evidence, loading, onClose, onCompleted, ini
     <DrawerHeader><DrawerHeaderTitle action={<Button appearance="subtle" icon={<DismissRegular />} aria-label="Close group inspection" onClick={onClose} />}>{group.displayName || group.id}</DrawerHeaderTitle></DrawerHeader>
     <DrawerBody className={styles.stack}>
       {portalUrl && <Link href={portalUrl} target="_blank" rel="noopener noreferrer">Open / configure this group in Power Platform admin center</Link>}
-      {initialSection === "rules" ? <details><summary>Duplicate environment group</summary>{copy}</details> : copy}
-      <details onToggle={(event) => setSyncOpen(event.currentTarget.open)}>
-        <summary>Sync rules to other groups</summary>
+      {initialSection === "rules" ? <Disclosure summary={"Duplicate environment group"}>{copy}</Disclosure> : copy}
+      <Disclosure onToggle={(event) => setSyncOpen(event.currentTarget.open)} summary={"Sync rules to other groups"}>
+
         {syncOpen && <RuleSyncPanel sourceId={group.id} />}
-      </details>
+      </Disclosure>
       {loading && <LoadingPane label="Loading group properties, rules and ACP evidence..." />}
       {!loading && loadError && <ErrorPane title="Group governance unavailable" message={loadError} />}
       {!loading && onRetry && <Button onClick={onRetry}>Refresh rules &amp; ACP</Button>}
@@ -95,7 +96,7 @@ export function GroupPanel({ group, evidence, loading, onClose, onCompleted, ini
         {evidence.policies.ok && <Text>{evidence.policies.data.length
           ? `${evidence.policies.data.length} assigned polic${evidence.policies.data.length === 1 ? "y" : "ies"} · ${connectors.length} configured connectors`
           : "No policy assignments were returned. Connector permissions are unknown, not unrestricted."}</Text>}
-        <details open={initialSection === "rules"}><summary>Group settings and policy details</summary>
+        <Disclosure open={initialSection === "rules"} summary={"Group settings and policy details"}>
         <Caption1 className={styles.muted}>Group ID: {group.id} · Read {new Date(evidence.capturedAt).toLocaleTimeString()}. Configuration only, not a runtime permission verdict.</Caption1>
         <section className={styles.section}>
           <Text as="h3" weight="semibold">Properties and rules</Text>
@@ -112,16 +113,16 @@ export function GroupPanel({ group, evidence, loading, onClose, onCompleted, ini
           {evidence.policies.ok && evidence.policies.data.map((policy) => <div key={policy.id} className={styles.stack}>
             <Text weight="semibold">{policy.name || policy.id}</Text><Caption1>Policy ID: {policy.id}</Caption1>
             <Caption1>ACP-only flag: {policy.ruleSets?.find((rule) => rule.id === "AdvancedConnectorPoliciesOnly")?.inputs?.EnableAdvancedConnectorPoliciesOnly === true ? "Enabled in returned configuration" : policy.ruleSets?.find((rule) => rule.id === "AdvancedConnectorPoliciesOnly")?.inputs?.EnableAdvancedConnectorPoliciesOnly === false ? "Disabled in returned configuration" : "Unavailable"}</Caption1>
-            <details><summary>Policy settings ({policy.ruleSets?.length ?? 0})</summary><GovernanceRulesGrid items={getPolicyRuleItems(policy)} /></details>
+            <Disclosure summary={<>Policy settings ({policy.ruleSets?.length ?? 0})</>}><GovernanceRulesGrid items={getPolicyRuleItems(policy)} /></Disclosure>
             <RawJsonAccordion title="Policy evidence (rule versions and raw modes)" data={policy} />
           </div>)}
           {!declarations.ok && evidence.policies.ok && <ErrorPane title="Connector declarations unavailable" message={declarations.error} />}
-          {!!connectors.length && <details><summary>Configured connectors ({connectors.length})</summary>
+          {!!connectors.length && <Disclosure summary={<>Configured connectors ({connectors.length})</>}>
             {connectors.map((id) => <div key={id}><Text weight="semibold">{id}</Text><ConnectorConfiguration value={connectorEvidence(evidence, id)} /></div>)}
-          </details>}
+          </Disclosure>}
           <Caption1>Runtime blocked connectors: unavailable. These APIs do not supply a verified effective blocked-connector list.</Caption1>
         </section>
-        </details>
+        </Disclosure>
       </>}
     </DrawerBody>
   </OverlayDrawer>;
@@ -132,13 +133,13 @@ function RuleComparison({ source, destination }: { source?: GroupEvidence; desti
   const from = groupFacts(source).filter((fact) => !fact.field.startsWith("Group."));
   const to = groupFacts(destination).filter((fact) => !fact.field.startsWith("Group."));
   const fields = [...new Set([...from, ...to].map((fact) => fact.field))].sort();
-  return <details><summary>Compare returned group rules ({fields.length} fields)</summary>
+  return <Disclosure summary={<>Compare returned group rules ({fields.length} fields)</>}>
     <Text>Configuration differences only. Missing values mean unavailable / not returned, not disabled. Policy and ruleset identities are retained below.</Text>
     <div className={styles.scroll}><table className={styles.table}>
       <thead><tr><th>Rule / input</th><th>Source</th><th>Destination</th></tr></thead>
       <tbody>{fields.map((field) => <tr key={field}><th>{field}</th>{[from, to].map((facts, index) => <td key={index}>{facts.filter((fact) => fact.field === field).map((fact) => <div key={`${fact.identity}:${fact.value}`}>{fact.value}<div><Caption1>{fact.identity}</Caption1></div></div>)}{!facts.some((fact) => fact.field === field) && "Not returned / unavailable"}</td>)}</tr>)}</tbody>
     </table></div>
-  </details>;
+  </Disclosure>;
 }
 
 export function MovePreparationDialog({ selection, groups, environmentNames, destinationId, onClose, onBusyChange, onStatusChecked, onReviewRecovery }: {
@@ -193,14 +194,14 @@ export function MovePreparationDialog({ selection, groups, environmentNames, des
               <Text weight="semibold">{pde.apps.length} affected apps · {pde.resourceCount - pde.apps.length} other inventory resources</Text>
               <ul className={styles.list}>{pde.apps.map((app) => <li key={`${app.type}:${app.id}`}>{app.displayName || app.id}</li>)}</ul>
               {(!pde.sourceEvidence?.policies.ok || !pde.sourceEvidence?.rulesets.ok || !pde.destinationEvidence?.policies.ok || !pde.destinationEvidence?.rulesets.ok) && <MessageBar intent="warning"><MessageBarBody>Policy comparison is incomplete. Inspect source / destination evidence below; missing sections are not treated as safe, unrestricted or blocked.</MessageBarBody></MessageBar>}
-              <details><summary>Policy evidence and resource details</summary>
+              <Disclosure summary={"Policy evidence and resource details"}>
                 <Caption1>PDE ID: {pde.environmentId} · Source group ID: {pde.environment?.environmentGroupId || "No membership"} · Destination group ID: {result.data.destination.id} · Read {new Date(result.data.preparedAt).toLocaleTimeString()}. External changes can invalidate this preview.</Caption1>
                 <ul className={styles.list}>{pde.apps.map((app) => <li key={`${app.type}:${app.id}`}>{app.displayName || app.id}: {app.type} · {app.id}</li>)}</ul>
                 <Text>Source</Text><EvidenceProblems evidence={pde.sourceEvidence} />
                 <Text>Destination</Text><EvidenceProblems evidence={pde.destinationEvidence} />
-              </details>
+              </Disclosure>
               <RuleComparison source={pde.sourceEvidence} destination={pde.destinationEvidence} />
-              <details><summary>Connector configuration and observed usage ({pde.connectors.length})</summary>
+              <Disclosure summary={<>Connector configuration and observed usage ({pde.connectors.length})</>}>
                 <Text>Observed operations are inventory evidence, not a complete behavioral guarantee. Unknown or not-listed permissions are never treated as safe or blocked.</Text>
                 {!pde.connectors.length && <Text>No connector references returned. This does not prove that apps use no connectors.</Text>}
                 {pde.connectors.map((connector) => <div key={connector.id} className={styles.section}>
@@ -209,7 +210,7 @@ export function MovePreparationDialog({ selection, groups, environmentNames, des
                   <Text>Source configuration</Text><ConnectorConfiguration value={connector.source} />
                   <Text>Destination configuration</Text><ConnectorConfiguration value={connector.destination} />
                 </div>)}
-              </details>
+              </Disclosure>
             </>}
           </section>)}
         </>}

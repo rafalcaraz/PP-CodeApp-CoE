@@ -1,3 +1,4 @@
+import { Disclosure } from "../../../shared/ui/Disclosure";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
@@ -136,7 +137,7 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
           <Text>Only the selected matching resources and their resolved current owners are included. Creators are never substituted. The original query and executed environment scope are archived on the campaign.</Text>
           {error && <div className={styles.failure}>
             <ErrorPane title="Campaign not confirmed" message={error} />
-            {errorDetails && <details><summary>Technical details</summary><pre className={styles.technical}>{errorDetails}</pre></details>}
+            {errorDetails && <Disclosure summary={"Technical details"}><pre className={styles.technical}>{errorDetails}</pre></Disclosure>}
           </div>}
           {resolving ? <Spinner size="small" label="Checking the current owners in this snapshot" /> : <>
             <Text weight="semibold">{candidates.eligible.length} eligible resource assignments to {owners.size} current owners; {candidates.excluded.length} excluded.</Text>
@@ -144,7 +145,7 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
             <ResourceTable label="Attestation assignments" columns={columns} rows={candidates.eligible}
               getRowId={(resource) => resource.key} pageSize={25} exportDisabled />
             {candidates.excluded.length > 0 && <>
-              <details><summary>Review excluded resources ({candidates.excluded.length})</summary>
+              <Disclosure summary={<>Review excluded resources ({candidates.excluded.length})</>}>
                 <ResourceTable label="Excluded attestation resources" rows={candidates.excluded}
                   getRowId={(row) => row.resource.key} pageSize={25} exportDisabled
                   columns={[
@@ -153,7 +154,7 @@ export function AttestationLauncher({ snapshot, disabled }: { snapshot: Attestat
                     { id: "owner", label: "Reported owner", value: (row) => row.resource.ownerId || "Not reported" },
                     { id: "reason", label: "Reason", value: (row) => row.reason },
                   ]} />
-              </details>
+              </Disclosure>
               <Checkbox checked={acceptedExclusions} disabled={creating || !!seed}
                 label="I reviewed the exclusions and want to create only the eligible subset."
                 onChange={(_, data) => setAcceptedExclusions(data.checked === true)} />

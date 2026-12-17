@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useMemo, useState } from "react";
 import {
   Card, CardHeader, Divider, Field, Input, MessageBar, MessageBarBody, Table, TableBody,
@@ -68,14 +69,14 @@ export function ManagedAppDetails({ raw }: { raw: unknown }) {
         </div> : <Text>{report.listKind === "unreported" ? "Package names and versions were not reported."
           : report.listKind === "invalid" ? "Package entries cannot be read from this response."
             : report.packages.length ? "No returned packages match this search." : "The returned package list is empty."}</Text>}
-        <details><summary>Package inventory coverage</summary>
+        <Disclosure summary={"Package inventory coverage"}>
           <div className={detail.metaGrid}>
             <Meta label="Returned scope">{propertyLabel(report.scope)}</Meta>
             <Meta label="Inventory version">{propertyLabel(report.inventoryVersion)}</Meta>
             <Meta label="Truncated">{propertyLabel(report.truncated)}</Meta>
             <Meta label="Unresolved packages">{propertyLabel(report.unresolved)}</Meta>
           </div>
-        </details>
+        </Disclosure>
       </div>
     </Card>
   </>;

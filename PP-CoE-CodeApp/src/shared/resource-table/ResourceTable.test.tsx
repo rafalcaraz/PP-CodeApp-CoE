@@ -22,6 +22,13 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 describe("ResourceTable interactions", () => {
+  it("explains disabled export for unavailable views and empty results", () => {
+    const view = render(<ResourceTable columns={columns} rows={rows} getRowId={(row) => row.id}
+      label="Blocked export" exportDisabled exportDisabledReason="Run the current query before exporting." />);
+    expect(screen.getByRole("button", { name: "Export current view" })).toHaveAccessibleDescription("Run the current query before exporting.");
+    view.rerender(<ResourceTable columns={columns} rows={[]} getRowId={(row) => row.id} label="Empty export" />);
+    expect(screen.getByRole("button", { name: "Export current view" })).toHaveAccessibleDescription("No matching rows to export. Change the filters or load data first.");
+  });
   it("provides the first sorted displayed row to an optional property reference and reports/restores chosen columns", () => {
     const changed = vi.fn();
     const result = render(<FluentProvider theme={webLightTheme}>

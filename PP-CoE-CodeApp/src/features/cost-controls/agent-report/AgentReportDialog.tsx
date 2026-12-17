@@ -1,3 +1,4 @@
+import { Disclosure } from "../../../shared/ui/Disclosure";
 import { useMemo, useState } from "react";
 import {
   Badge, Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
@@ -119,7 +120,7 @@ export function AgentReportDialog({ report, inventory, initialKey, initialSchema
               <Text className={styles.secondary}>{member.environmentId || "Environment ID not reported"} · {member.resourceId || "Resource ID not reported"}</Text>
             </div>)}
           </section>
-          <details><summary>Add historical or unmatched reported entries</summary><div className={styles.stack}>
+          <Disclosure summary={"Add historical or unmatched reported entries"}><div className={styles.stack}>
             <Text className={styles.secondary}>These are operator-added members, not verified family matches. Search stays within this report's tenant scope.</Text>
             <Field label="Find a reported entry to add"><Input type="search" value={manualQuery} onChange={(_, data) => { setManualQuery(data.value); setResultLimit(25); }} /></Field>
             {manualQuery.trim() && <>
@@ -128,7 +129,7 @@ export function AgentReportDialog({ report, inventory, initialKey, initialSchema
                 <Button className={styles.resultButton} key={member.key} onClick={() => add(member)}>Add {member.name} · {member.environmentName} · {member.resourceId || "ID not reported"}</Button>)}</div>
               {manualResults.length > resultLimit && <Button onClick={() => setResultLimit(resultLimit + 25)}>Show more reported entries</Button>}
             </>}
-          </div></details>
+          </div></Disclosure>
           <Text className={styles.secondary}>Matching schemas suggest a family, not verified deployment lineage. Missing current matches do not establish deletion.</Text>
         </>}
         {step === 1 && <>

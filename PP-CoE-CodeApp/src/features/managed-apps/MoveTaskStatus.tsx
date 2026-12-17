@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   Button, Caption1, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
@@ -46,10 +47,10 @@ export function MoveTaskStatus({ runner, hideResult = false }: { runner: ReturnT
           })}</ul>
           {task.running && <Caption1>You can use other pages in this app. Keep this browser tab open; reloading stops this in-app runner.</Caption1>}
           {!task.running && attention && <Link href="#/managed-apps" onClick={runner.hideDetails}>Review pending move</Link>}
-          {(task.error || (attention && !!task.outcome?.messages.length)) && <details><summary>Move error details</summary>
+          {(task.error || (attention && !!task.outcome?.messages.length)) && <Disclosure summary={"Move error details"}>
             {task.error && <Text>{task.error}</Text>}
             {task.outcome?.messages.map((message, index) => <p key={index}>{message}</p>)}
-          </details>}
+          </Disclosure>}
         </DialogContent>
         <DialogActions><Button appearance="primary" onClick={runner.hideDetails}>{task.running ? "Continue in background" : "Close"}</Button></DialogActions>
       </DialogBody></DialogSurface>

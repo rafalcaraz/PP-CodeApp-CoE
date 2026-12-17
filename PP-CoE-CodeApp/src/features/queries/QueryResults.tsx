@@ -123,6 +123,7 @@ export function QueryResults({ execution, columns, onError, exportDisabled = fal
         render: column.render ? (item: typeof tableRows[number]) => column.render!(item.row) : undefined,
       }))} rows={tableRows} getRowId={(item) => String(item.index)}
       persistence={persistView ? { key: viewKey, storage: "session" } : undefined} exportDisabled={exportDisabled}
+      exportDisabledReason="Run the current query and wait for it to finish before exporting."
       pageSize={pageSize} pageResetKey={pageResetKey}
       getCustomValue={(item, path) => readPropertyPath(item.row, path)}
       scope={execution.complete ? "All results loaded. Sort and column filters apply to loaded rows only." : "Incomplete result. Sort and column filters apply to loaded rows only; use Load more or Load all results to fetch more."} />

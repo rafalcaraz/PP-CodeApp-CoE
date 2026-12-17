@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useMemo, useState } from "react";
 import { Button, Field, Input, Select, Text, mergeClasses, tokens } from "@fluentui/react-components";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -45,7 +46,7 @@ export function CreditReportAnalysis({ report }: { report: CreditReport | Reconc
   return <div className={styles.root}>
     <Text weight="semibold">{schema.label} / {period ? `${period.startDate} through ${period.endDate} UTC` : "No dated rows returned"}</Text>
     <CreditReportAreas report={report} />
-    <details><summary>Capture details and analysis notes</summary>
+    <Disclosure summary={"Capture details and analysis notes"}>
     <div className={styles.list}><Text size={200} className={styles.muted}>
       {report.source === "reconciled" ? `Reconciled from ${report.captureIds.length} retained captures; newest loaded capture wins per reported UTC day`
         : report.source === "power-platform-api" ? "Downloaded through Power Platform API"
@@ -54,7 +55,7 @@ export function CreditReportAnalysis({ report }: { report: CreditReport | Reconc
     </Text>
     <Text size={200}>Filters affect loaded data only, not report requests or ZIP exports. Display values are rounded; original cells retain full precision.</Text>
     <Text size={200}>Charts show reported dates only. Missing dates are unknown, not zero. Group by UTC day for exact daily values. Resource identities include their environment; names are labels.</Text>
-    </div></details>
+    </div></Disclosure>
     <div className={styles.fields}>
       <Field label="Filter environment"><Select value={filter.environmentId || ""} onChange={(_, next) => changeFilter({ environmentId: next.value })}>
         <option value="">All reported environments</option>
@@ -121,8 +122,8 @@ export function CreditReportAnalysis({ report }: { report: CreditReport | Reconc
           <Button disabled={(page + 1) * PAGE_SIZE >= data.groups.length} onClick={() => setPage(page + 1)}>Next groups</Button>
         </div>
       </>}
-      <details>
-        <summary>Inspect all report columns ({data.rows.length} filtered rows)</summary>
+      <Disclosure summary={<>Inspect all report columns ({data.rows.length} filtered rows)</>}>
+
         <Text size={200} className={styles.muted}>Original cell values, including additional columns not used by the charts. {report.source === "reconciled"
           ? "Only winning daily rows are shown. The ZIP preserves all originals and maps each winning day to its capture in manifest.json."
           : "Download original file retains every row and byte, regardless of filters."}</Text>
@@ -140,7 +141,7 @@ export function CreditReportAnalysis({ report }: { report: CreditReport | Reconc
           <Text>Page {rawPage + 1} of {Math.max(1, Math.ceil(data.rows.length / PAGE_SIZE))}</Text>
           <Button disabled={(rawPage + 1) * PAGE_SIZE >= data.rows.length} onClick={() => setRawPage(rawPage + 1)}>Next rows</Button>
         </div>
-      </details>
+      </Disclosure>
     </>}
   </div>;
 }

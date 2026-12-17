@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useMemo, useRef, useState } from "react";
 import {
   Badge, Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface,
@@ -269,11 +270,11 @@ export function PowerPlatformApiPlayground() {
                 </div>
               ) : <Text className={mergeClasses(styles.muted, explorer.body)}>No request body is documented. The flow&apos;s Body input is sent as an empty string.</Text>}
             </div>
-            <details className={explorer.details} open={Boolean(preview.request)}>
-              <summary>Flow request preview</summary>
+            <Disclosure className={explorer.details} open={Boolean(preview.request)} summary={"Flow request preview"}>
+
               {preview.request ? <pre className={styles.code}>{JSON.stringify(preview.request, null, 2)}</pre>
                 : <Text>{preview.error}</Text>}
-            </details>
+            </Disclosure>
             {error && <ErrorPane title="Check the request" message={error} />}
             <div className={mergeClasses(styles.row, explorer.actions)}>
               <Button appearance="primary" icon={<PlayRegular />} disabled={locked || Boolean(blocked)} onClick={submit}>
@@ -281,15 +282,15 @@ export function PowerPlatformApiPlayground() {
               </Button>
               <Button disabled={locked} onClick={() => { setInputs(initialApiInputs(operation)); setError(""); }}>Reset request</Button>
             </div>
-            <details className={explorer.details}>
-              <summary>Documented responses and schemas</summary>
+            <Disclosure className={explorer.details} summary={"Documented responses and schemas"}>
+
               {operation.responses.map((response) => (
                 <div key={response.status} className={styles.column}>
                   <Text weight="semibold">{response.status}: {response.description}</Text>
                   {response.schema && <pre className={styles.code}>{JSON.stringify(schemaTools.schemaDocument(response.schema), null, 2)}</pre>}
                 </div>
               ))}
-            </details>
+            </Disclosure>
           </> : <Text className={styles.empty}>
             {matches.length ? "Select an operation to see its required parameters and request body." : "No operations match. Change the section, resource group, or search."}
           </Text>}
@@ -298,13 +299,13 @@ export function PowerPlatformApiPlayground() {
           <div className={explorer.panelHeading}>
             <ArrowReplyRegular /><Text as="h2" size={500} weight="semibold">Last response</Text>
           </div>
-          <details className={explorer.details}>
-          <summary>About responses</summary>
+          <Disclosure className={explorer.details} summary={"About responses"}>
+
           <Text className={styles.muted} size={200}>
             Requests and results stay in page memory. Pagination and long-running operations are not followed automatically.
             The flow returns response text; HTTP status and headers are shown only if the flow includes them.
           </Text>
-          </details>
+          </Disclosure>
           <div aria-busy={busy}>
             {busy ? <LoadingPane label="Running PP-API-Wrapper-Flow..." /> : lastRun ? (
               <div className={styles.column}>

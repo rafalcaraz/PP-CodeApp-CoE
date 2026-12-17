@@ -339,9 +339,9 @@ export function Ownerless() {
         <Text className={styles.subtitle}>
           Scan tenant inventory for apps, flows, and Copilot Studio agents
           whose owner GUID can&apos;t be matched to a current valid Entra
-          user. Results are bucketed by owner-health so you can prioritize
-          unresolved owners (likely deleted accounts or service principals)
-          and disabled accounts (often departed employees).
+          user. Results are bucketed by owner-health so you can review
+          unresolved identities and disabled accounts. An unresolved lookup
+          is not proof of a deleted account.
         </Text>
       </header>
 

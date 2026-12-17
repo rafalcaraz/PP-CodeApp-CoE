@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Checkbox, Caption1, MessageBar, MessageBarBody, Text } from "@fluentui/react-components";
 import { ErrorPane } from "../../components/Status";
@@ -123,10 +124,10 @@ export function PdeMoveExecution({ preview, selectedEnvironmentIds = [], statusO
         {environmentName(entry.environmentId)}: {moveOutcomeLabel(outcome, entry)}.
       </li>)}</ul>
     </div>}
-    {(error || currentProblems.length > 0 || recoverable.length > 0) && <details><summary>Move error details</summary>
+    {(error || currentProblems.length > 0 || recoverable.length > 0) && <Disclosure summary={"Move error details"}>
       {error && <Text>{error}</Text>}
       {currentProblems.map((message, index) => <p key={index}>{message}</p>)}
       {recoverable.length > 0 && !currentProblems.some((message) => message.includes("Phase:")) && <Text>The original stop reason is not available in this session. The saved request flags and fresh membership reads support add-only recovery, but do not identify which check stopped the original move.</Text>}
-    </details>}
+    </Disclosure>}
   </section>;
 }

@@ -1,8 +1,9 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
-  Field, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, ProgressBar, Select,
+  Field, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, ProgressBar, Select,
   Spinner, Tab, TabList, Text, makeStyles, tokens,
 } from "@fluentui/react-components";
 import { campaignTargetDateStatus, currentRetirementObservation, formatCampaignTargetDate, type AttestationCampaignView, type AttestationItemView } from "@ppcoe/attestation-contract";
@@ -249,7 +250,7 @@ export function AttestationsView() {
   }
   const campaignColumns: ViewColumn<AttestationCampaignView>[] = [
     { id: "title", label: "Campaign and admin description", width: 320, value: (row) => `${row.title} ${row.description ?? ""} ${row.instructions ?? ""}`,
-      render: (row) => <div className={styles.section}><Button appearance="transparent" onClick={() => navigate(`/attestations/${row.campaignId}`)}>{row.title}</Button>
+      render: (row) => <div className={styles.section}><Link href={`#/attestations/${row.campaignId}`}>{row.title}</Link>
         <Text className={styles.preview} size={200}>{row.description ? row.description.slice(0, 180) : "No admin description"}</Text></div> },
     { id: "phase", label: "Phase", kind: "category", value: (row) => row.phase, render: (row) => <Badge>{row.phase}</Badge> },
     { id: "target", label: "Target date", width: 180, kind: "date", value: (row) => row.targetDate ?? "", render: (row) =>
@@ -349,12 +350,19 @@ export function AttestationsView() {
         <Text>Manage captured maker reviews. Responses record intentions, not resource changes. No resources are deleted or reassigned.</Text>}
       {setup && <Field label="CMR maker app play URL" hint="Use your configured destination. Links grant no permissions.">
         <Input value={appUrl} onChange={(_, data) => setAppUrl(data.value)} /></Field>}
+      {selected && !appUrl.trim() && <Text size={200}>Set up the maker app link to enable Copy maker link. Links do not grant access.</Text>}
+      {selected && (!admin || !countsReady || disabled) && <Text size={200}>{
+        backendUpgrade ? "Campaign changes require the backend upgrade described below." :
+          !admin ? "Campaign changes require administrator access." : disabled ? "Wait for the current campaign operation to finish." :
+          "Campaign actions are unavailable until response counts load successfully. Refresh to retry."
+      }</Text>}
       {linkError && <ErrorPane title="Maker link not copied" message={linkError} />}
       {checkError && <ErrorPane title="Retirement check stopped" message={checkError} />}
       {selected && <div className={styles.row}><Button disabled={!admin || disabled || !countsReady || counts.retire === 0}
         onClick={() => void reconcile("campaign")}>Check all current Retire assignments</Button>
         {checking && <><Spinner size="small" label="Checking captured resource IDs" /><Button onClick={() => check.current?.abort()}>Cancel check</Button></>}
       </div>}
+      {selected && countsReady && counts.retire === 0 && <Text size={200}>No current Retire intentions to check. The retirement check becomes available after a maker chooses Retire.</Text>}
     </header>
     {notice && <Text role="status">{notice}</Text>}
     {(countError || backendUpgrade) && <ErrorPane title={backendUpgrade ? "Campaign backend upgrade required" : "Response totals unavailable"}
@@ -408,8 +416,8 @@ export function AttestationsView() {
                 }}>View resources</Button> },
               ]} getRowId={(g) => JSON.stringify(g)} pageSize={25} exportDisabled />
             </>}
-            <details><summary>Original query and captured scope</summary><pre className={styles.code}>{selected.queryText || "No readable query was archived."}</pre>
-              <pre className={styles.code}>{selected.scopeJson}</pre></details>
+            <Disclosure summary={"Original query and captured scope"}><pre className={styles.code}>{selected.queryText || "No readable query was archived."}</pre>
+              <pre className={styles.code}>{selected.scopeJson}</pre></Disclosure>
           </section>}
           {tab === "makers" && countsReady && <ResourceTable label="Campaign makers" columns={makerColumns} rows={makers} getRowId={(row) => row.ownerId} pageSize={25} exportDisabled />}
           {(tab === "resources" || tab === "history") && <section className={styles.section} aria-label={tab === "history" ? "Previous response cycles" : "Current assignments"}>

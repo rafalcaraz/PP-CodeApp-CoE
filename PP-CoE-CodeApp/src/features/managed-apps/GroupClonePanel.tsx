@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useRef, useState } from "react";
 import { Button, Caption1, Checkbox, Field, Input, Link, MessageBar, MessageBarBody, Text, Textarea, makeStyles, tokens } from "@fluentui/react-components";
 import { ErrorPane, LoadingPane } from "../../components/Status";
@@ -124,7 +125,7 @@ function GroupCloneForm({ sourceId, sourceName, sourceDescription, onCompleted }
     operationId: outcome.operation.id, destinationId: outcome.operation.destinationId, policyId: outcome.operation.policyId,
     rules: outcome.operation.rules, steps: outcome.operation.steps,
   }} />;
-  const history = !!records.length && <details><summary>Copy history and recovery ({records.length})</summary>
+  const history = !!records.length && <Disclosure summary={<>Copy history and recovery ({records.length})</>}>
     <Caption1>Stored locally: IDs, fingerprints and outcomes, not credentials or copied settings. No automatic cleanup or creation retry.</Caption1>
     {records.map((record) => <div key={record.id} className={styles.record}>
       <Text weight="semibold">{record.phase} · operation {record.id}</Text>
@@ -138,7 +139,7 @@ function GroupCloneForm({ sourceId, sourceName, sourceDescription, onCompleted }
           {entry.resource}: {entry.ok ? entry.detail : `Read failed: ${entry.detail}`}
         </li>)}</ul>
       </div>}
-      <details><summary>Operation details</summary>
+      <Disclosure summary={"Operation details"}>
         <Text>Destination group: {record.destinationId || "No ID recorded"} · independent policy: {record.policyId || "No ID recorded"}</Text>
         {!!record.trialRules?.length && <Text>Sharing/MicrosoftApp trial; source management was not copied. Verify this operation's recorded IDs and exact stored settings before treating it as complete.</Text>}
         {!!record.independentRules?.length && <Text>{INDEPENDENT_RULE_NOTICE} Rules: {record.independentRules.map((rule) => rule.id).join(", ")}.</Text>}
@@ -147,9 +148,9 @@ function GroupCloneForm({ sourceId, sourceName, sourceDescription, onCompleted }
       </li>)}</ul>}
       <RawJsonAccordion title="Returned resource IDs and actual step outcomes" data={{ rules: record.rules, steps: record.steps }} />
       <Caption1>Inspection needs only recorded IDs, not the original form. Exact completion verification still requires the original plan; an inspection never marks a copy complete or retries writes.</Caption1>
-      </details>
+      </Disclosure>
     </div>)}
-  </details>;
+  </Disclosure>;
   return <div className={styles.stack}>
     <Text as="h3" weight="semibold">Duplicate environment group</Text>
     <Text>Copy settings from {sourceName} into a new empty group with its own ACP. No environments are copied; the source stays unchanged.</Text>
@@ -202,11 +203,11 @@ function GroupCloneForm({ sourceId, sourceName, sourceDescription, onCompleted }
       {outcome.destinationUrl && <Link href={outcome.destinationUrl} target="_blank" rel="noopener noreferrer">Open verified destination group in admin center</Link>}
     </>}
     {unresolved && history}
-    {outcomeNeedsRecovery && <details open><summary>Recovery resource IDs</summary>
+    {outcomeNeedsRecovery && <Disclosure open summary={"Recovery resource IDs"}>
       <Text>Retain these IDs. Reconcile recorded resources read-only; do not retry creation or delete resources automatically.</Text>
       {outcomeEvidence}
-    </details>}
-    <details><summary>Technical details</summary><div className={styles.stack}>
+    </Disclosure>}
+    <Disclosure summary={"Technical details"}><div className={styles.stack}>
       {plan && <>
         <Caption1>Source group: {plan.sourceId} · Source policy: {plan.sourcePolicyId}</Caption1>
         <Caption1>Read {new Date(plan.preparedAt).toLocaleTimeString()} · Stored source state: {plan.publication}. Source settings are checked again before writes.</Caption1>
@@ -223,6 +224,6 @@ function GroupCloneForm({ sourceId, sourceName, sourceDescription, onCompleted }
       </>}
       {!outcomeNeedsRecovery && outcomeEvidence}
       {!unresolved && history}
-    </div></details>
+    </div></Disclosure>
   </div>;
 }

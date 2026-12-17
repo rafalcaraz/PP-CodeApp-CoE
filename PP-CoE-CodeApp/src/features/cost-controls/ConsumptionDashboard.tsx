@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Checkbox, Field, Input, Select, Tab, TabList, Text } from "@fluentui/react-components";
 import {
@@ -422,7 +423,7 @@ function FundingSnapshots({ report, filter }: { report: ReconciledCreditReport; 
   const styles = useCostStyles(), [page, setPage] = useState(0);
   const rows = useMemo(() => latestFundingSnapshots(report.rows, filter), [report.rows, filter]);
   const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1));
-  return <details><summary>Latest reported allocation snapshots ({rows.length})</summary>
+  return <Disclosure summary={<>Latest reported allocation snapshots ({rows.length})</>}>
     <Text className={styles.coverage}>Latest reported snapshot day per environment, entitlement and billing policy inside the selected dates. Multiple rows on that day are preserved, not silently deduplicated. Values may be older than the period end. Not summed across dates, not remaining balance, and not a capacity-utilization percentage.</Text>
     <div className={styles.tableWrap} role="region" aria-label="Funding allocation snapshots scroll area" tabIndex={0}>
       <table className={styles.table}><caption>Latest reported allocation by billing scope</caption>
@@ -436,5 +437,5 @@ function FundingSnapshots({ report, filter }: { report: ReconciledCreditReport; 
     <div className={styles.row}><Button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous snapshots</Button>
       <Text>Page {currentPage + 1} of {Math.max(1, Math.ceil(rows.length / PAGE_SIZE))}</Text>
       <Button disabled={(currentPage + 1) * PAGE_SIZE >= rows.length} onClick={() => setPage(currentPage + 1)}>Next snapshots</Button></div>
-  </details>;
+  </Disclosure>;
 }

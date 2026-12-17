@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useId, useMemo, useState } from "react";
 import { Button, Field, Input, Select, Text, makeStyles, tokens } from "@fluentui/react-components";
 import { DismissRegular, FilterRegular } from "@fluentui/react-icons";
@@ -117,8 +118,8 @@ export function CreditDashboardControls({ dashboard, onManage, matchingInline = 
           <option value="*">All current groups</option>{options.groups.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </Select></Field>}
       </div>
-      {!matchingInline && <details><summary>Match current inventory</summary><CreditInventoryMatching dashboard={dashboard} /></details>}
-      <details><summary>About reports and coverage</summary><div className={styles.root}>
+      {!matchingInline && <Disclosure open summary={"Match current inventory"}><CreditInventoryMatching dashboard={dashboard} /></Disclosure>}
+      <Disclosure summary={"About reports and coverage"}><div className={styles.root}>
         <Text size={200}>Report tiles read reconciled Daily captures, not inventory counts. Consumption uses ConsumptionDate; funding uses BilledDate. Dates and environment apply to both perspectives; product, feature, resource, schema and search apply only to consumption. Resource and funding totals are not expected to reconcile.</Text>
         <Text size={200}>Credits are not currency or business ROI. Nonbilled usage does not prove licensing coverage or savings. Values retain signed adjustments; shares are not shown for negative cohorts. Numbers are rounded for display; originals retain precision.</Text>
         <Text size={200}>The newest loaded capture replaces each reported day. Missing periods and resource activity are unknown, not zero or deleted. * marks partial report-day coverage, not a complete month/week. Weekly buckets start Monday UTC. Tenant scopes are file claims or explicit operator assignments.</Text>
@@ -126,7 +127,7 @@ export function CreditDashboardControls({ dashboard, onManage, matchingInline = 
         {([["Consumption", source.resources.report], ["Funding", source.funding.report]] as const).map(([label, report]) => report && <Text key={label} size={200}>
           {label}: {report.observedRange?.startDate} - {report.observedRange?.endDate} UTC · {Object.keys(report.daySources).length} reported days · {report.captureIds.length} reconciled captures · Loaded {report.loadedAt}.
         </Text>)}
-      </div></details>
+      </div></Disclosure>
     </div>}
   </section>;
 }

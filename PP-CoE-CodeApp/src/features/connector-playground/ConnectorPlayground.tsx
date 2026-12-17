@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useMemo, useRef, useState } from "react";
 import {
   Badge, Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent,
@@ -189,8 +190,8 @@ export function ConnectorPlayground() {
             <code>{action.path}</code>
           </div>
           {action.group === "Licensing Reports" && (
-            <details className={explorer.details} open>
-              <summary>Licensing report request guide</summary>
+            <Disclosure className={explorer.details} open summary={"Licensing report request guide"}>
+
               <div className={styles.column}>
                 <Text>
                   ReportName is a path parameter, not a body field. Choose FeatureDetailsPerResource for usage by
@@ -236,7 +237,7 @@ export function ConnectorPlayground() {
                 <Link href="https://learn.microsoft.com/en-us/power-platform/admin/programmability-tutorial-download-copilot-credit-usage-reports?tabs=powershell"
                   target="_blank" rel="noopener noreferrer">Microsoft Learn: Copilot Credit usage report examples</Link>
               </div>
-            </details>
+            </Disclosure>
           )}
           {!action.readOnly && (
             <div className={styles.warning}>
@@ -277,10 +278,10 @@ export function ConnectorPlayground() {
           <div className={explorer.panelHeading}>
             <ArrowReplyRegular /><Text as="h2" size={500} weight="semibold">Last response</Text>
           </div>
-          <details className={explorer.details}>
-            <summary>About responses</summary>
+          <Disclosure className={explorer.details} summary={"About responses"}>
+
             <Text className={styles.muted} size={200}>One request per run. Pagination tokens are returned as-is; submit the next token manually. Inputs and results stay in page memory, not browser storage.</Text>
-          </details>
+          </Disclosure>
           <div aria-busy={busy}>
             {busy ? <LoadingPane label={`Running ${action.id}...`} /> : lastRun ? (
               <div className={styles.column}>

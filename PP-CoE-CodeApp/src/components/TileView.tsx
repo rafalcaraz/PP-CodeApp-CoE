@@ -1,3 +1,4 @@
+import { Disclosure } from "../shared/ui/Disclosure";
 import { useEffect, useMemo, useState } from "react";
 import {
   makeStyles,
@@ -645,8 +646,8 @@ function InventoryTileView({ tile, editable, onEdit, onDelete, onDuplicate, clas
           <div className={styles.err}>Couldn't load: {state.error}</div>
         )}
         {state.phase === "ready" && <TileBody tile={tile} state={state} />}
-        {state.phase === "ready" && state.details && <details className={styles.disclosure}>
-          <summary>{state.details.label}</summary>
+        {state.phase === "ready" && state.details && <Disclosure className={styles.disclosure} summary={state.details.label}>
+
           {state.details.items.length ? <table className={styles.table}>
             <thead><tr><th className={styles.th}>Measure</th><th className={styles.th}>Apps</th>
               {state.details.items.some((item) => item.environments !== undefined) && <th className={styles.th}>Environments</th>}
@@ -656,10 +657,10 @@ function InventoryTileView({ tile, editable, onEdit, onDelete, onDuplicate, clas
               {item.environments !== undefined && <td className={styles.td}>{item.environments}</td>}
             </tr>)}</tbody>
           </table> : <Text size={200}>No missing or invalid fields reported.</Text>}
-        </details>}
-        {state.phase === "ready" && state.note && <details className={styles.disclosure}>
-          <summary>About this measure</summary><Text size={200}>{state.note}</Text>
-        </details>}
+        </Disclosure>}
+        {state.phase === "ready" && state.note && <Disclosure className={styles.disclosure} summary={"About this measure"}>
+          <Text size={200}>{state.note}</Text>
+        </Disclosure>}
     </DashboardTileFrame>
   );
 }

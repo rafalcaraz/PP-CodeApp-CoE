@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useRef, useState } from "react";
 import { Button, Caption1, Checkbox, Field, Input, MessageBar, MessageBarBody, Text, makeStyles, tokens } from "@fluentui/react-components";
 import { ErrorPane, LoadingPane } from "../../components/Status";
@@ -132,9 +133,9 @@ function SelectedRuleSync({ sourceId }: { sourceId: string }) {
       {!catalog.rules.length && <Text>No supported applied rules are available for selective sync.</Text>}
       {catalog.rules.map((rule) => <Checkbox key={rule.key} label={rule.label} checked={selected.includes(rule.key)} disabled={writing}
         onChange={(_, data) => { invalidate(); setSelected(toggle(selected, rule.key, data.checked === true)); }} />)}
-      {!!catalog.exclusions.length && <details><summary>Unavailable rules ({catalog.exclusions.length})</summary>
+      {!!catalog.exclusions.length && <Disclosure summary={<>Unavailable rules ({catalog.exclusions.length})</>}>
         <ul className={styles.list}>{catalog.exclusions.map((entry, index) => <li key={index}>{entry.label}: {entry.reason}</li>)}</ul>
-      </details>}
+      </Disclosure>}
       <Text weight="semibold">Destination groups</Text>
       <Field label="Find destination groups"><Input value={search} disabled={writing} onChange={(_, data) => setSearch(data.value)} /></Field>
       <Caption1>{targets.length} checked groups. Searching does not clear checked groups.</Caption1>
@@ -154,9 +155,9 @@ function SelectedRuleSync({ sourceId }: { sourceId: string }) {
       <Text weight="semibold">{plan.sourceName}: {plan.selected.length} checked rules → {plan.targets.length} checked groups</Text>
       {plan.targets.map((target) => <section key={target.id} className={styles.section}>
         <Text weight="semibold">{target.name} · {target.before.environments.length} affected environments</Text>
-        {!!target.before.environments.length && <details><summary>Affected environments</summary><ul className={styles.list}>
+        {!!target.before.environments.length && <Disclosure summary={"Affected environments"}><ul className={styles.list}>
           {target.before.environments.map((environment) => <li key={environment.id}>{environment.displayName || environment.id}</li>)}
-        </ul></details>}
+        </ul></Disclosure>}
         {target.changes.map((change) => <Text key={change.key}>{change.action === "add" ? "Add" : change.action === "replace" ? "Replace" : "No change"}: {change.label}
           {typeof change.after === "string" && ` · ${String(change.before ?? "Not configured")} → ${change.after}`}</Text>)}
         <RawJsonAccordion title="Exact selected-rule differences and target scope" data={{ changes: target.changes, policyAssignments: target.before.policyScope }} />
@@ -171,8 +172,8 @@ function SelectedRuleSync({ sourceId }: { sourceId: string }) {
     </>}
     {writing && <LoadingPane label="Applying or checking known outcomes. Closing stops remaining writes, not an in-flight request..." />}
     {outcome && <MessageBar intent={outcome.record.phase === "verified" ? "success" : "warning"}><MessageBarBody>{outcome.message}</MessageBarBody></MessageBar>}
-    {!!relevantRecords.length && <details open={overlaps}>
-      <summary>Sync history and recovery</summary>
+    {!!relevantRecords.length && <Disclosure open={overlaps} summary={"Sync history and recovery"}>
+
       <Caption1>Only IDs, fingerprints and step outcomes are stored in this browser. No rule payloads or credentials. No automatic retries or cleanup.</Caption1>
       {relevantRecords.map((record) => <section key={record.id} className={styles.section}>
         <Text weight="semibold">{record.phase} · {record.id}</Text>
@@ -180,6 +181,6 @@ function SelectedRuleSync({ sourceId }: { sourceId: string }) {
         <RawJsonAccordion title="Recorded resource IDs and step outcomes" data={record} />
         <Button disabled={writing} onClick={() => void reconcile(record)}>Reconcile sync (read only)</Button>
       </section>)}
-    </details>}
+    </Disclosure>}
   </div>;
 }

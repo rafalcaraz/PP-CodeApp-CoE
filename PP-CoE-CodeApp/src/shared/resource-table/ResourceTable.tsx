@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import {
   Button, Checkbox, DataGrid, DataGridBody, DataGridCell, DataGridHeader, DataGridHeaderCell,
   DataGridRow, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger,
@@ -111,6 +111,7 @@ export interface ResourceTableProps<T> {
   pageSize?: number;
   pageResetKey?: string;
   exportDisabled?: boolean;
+  exportDisabledReason?: string;
   getCustomValue?: (row: T, path: string) => unknown;
   initialView?: TableView;
   onViewChange?: (view: TableView) => void;
@@ -124,6 +125,7 @@ function PersistentResourceTable<T>(props: ResourceTableProps<T>) {
   const { view, change, error, loading, saving, columns } = useTableView(baseColumns, props.persistence, props.getCustomValue,
     { initialView: props.initialView, onViewChange: props.onViewChange });
   const styles = useStyles();
+  const exportHintId = useId();
   const [picker, setPicker] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState({ index: 0, reset: props.pageResetKey });
@@ -276,9 +278,13 @@ function PersistentResourceTable<T>(props: ResourceTableProps<T>) {
       {columnPicker}
       <Button disabled={!Object.keys(view.filters).length} onClick={() => update({ ...view, filters: {} })}>Clear column filters</Button>
       <Button onClick={() => { setPageIndex(0); change(defaultView(baseColumns), true); }}>Reset view</Button>
-      <Button disabled={!filtered.length || props.exportDisabled} onClick={exportView}>Export current view</Button>
+      <Button disabled={!filtered.length || props.exportDisabled} aria-describedby={props.exportDisabled || !filtered.length ? exportHintId : undefined}
+        onClick={exportView}>Export current view</Button>
       <Text role="status">{filtered.length.toLocaleString()} matching / {rows.length.toLocaleString()} loaded</Text>
     </div>
+    {(props.exportDisabled || !filtered.length) && <Text id={exportHintId} size={200} className={styles.muted}>
+      {props.exportDisabled ? props.exportDisabledReason || "CSV export is not available for this view." : "No matching rows to export. Change the filters or load data first."}
+    </Text>}
     <Text size={200} className={styles.muted}>{props.scope ?? "Sort and column filters apply to loaded rows only."}</Text>
     {Object.entries(view.filters).map(([id, filter]) => <Text key={id} size={200}>
       {columns.find((c) => c.id === id)?.label}: {operatorLabels[filter.op]} {filter.values?.join(", ") ?? filter.value}

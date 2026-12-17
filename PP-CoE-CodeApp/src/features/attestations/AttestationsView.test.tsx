@@ -79,6 +79,9 @@ it("preserves old deep links but opens a dedicated workspace without loading his
   expect(screen.queryByRole("table", { name: "Campaigns" })).not.toBeInTheDocument();
   expect(mocks.track).not.toHaveBeenCalled(); expect(mocks.itemPage).not.toHaveBeenCalled();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0.5");
+  expect(screen.getByText(/Set up the maker app link to enable Copy maker link/)).toBeInTheDocument();
+  expect(screen.getByText(/No current Retire intentions to check/)).toBeInTheDocument();
+  expect(screen.getByText(/Resolve maker contacts to enable copying eligible recipients/)).toBeInTheDocument();
 });
 it("resolves only captured makers and confirms a no-email notification placeholder with a frozen retry", async () => {
   const user = userEvent.setup();

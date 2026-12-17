@@ -41,9 +41,9 @@ export function bucketDescription(bucket: OwnerBucket): string {
   switch (bucket) {
     case "unresolved":
       return (
-        "Owner GUID isn't a current Entra user, nor a service principal " +
-        "the tenant can see via Microsoft Graph. Almost always a deleted " +
-        "user account — these resources need ownership reassigned."
+        "Owner identity could not be resolved with available directory access. " +
+        "It may be a deleted account, service principal, managed identity or " +
+        "an identity you cannot read. Verify the identity before reassigning ownership."
       );
     case "service-principal":
       return (

@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { Text } from "@fluentui/react-components";
 import { creditReportAreas, type CreditReport } from "../../shared/credit-reports";
 import { useCreditStyles } from "./styles";
@@ -24,8 +25,8 @@ export function CreditReportAreas({ report, inline = false }: { report: Pick<Cre
       <Text size={200}>Inventory enrichment is an explicit current-identity match, not historical proof. Agent schemas can suggest cross-environment families. AppStudio resources can match managed-app inventory; other flow/app identities are not inferred from names. Per-run, per-user and token-level usage are not provided here.</Text>
       <Text size={200}>Credits are not monetary spend or ROI. Nonbilled credits do not establish savings. The two report perspectives must not be added together.</Text>
     </div>;
-  return inline ? content : <details>
-    <summary>Report areas and available detail: {funding ? "Environment funding" : "Resource consumption"}</summary>
+  return inline ? content : <Disclosure summary={<>Report areas and available detail: {funding ? "Environment funding" : "Resource consumption"}</>}>
+
     {content}
-  </details>;
+  </Disclosure>;
 }

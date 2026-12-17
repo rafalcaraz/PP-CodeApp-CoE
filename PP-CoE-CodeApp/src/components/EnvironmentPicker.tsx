@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import {
-  Dropdown,
+  Button,
+  Combobox,
+  Field,
   Option,
   makeStyles,
   tokens,
-  type DropdownProps,
+  type ComboboxProps,
 } from "@fluentui/react-components";
-import { listEnvironmentsPage, type EnvironmentRow } from "../data/inventory";
+import { listEnvironments, type EnvironmentRow } from "../data/inventory";
 
 const useStyles = makeStyles({
   root: {
-    minWidth: "240px",
+    minWidth: "min(240px, 100%)",
+    maxWidth: "100%",
   },
   hint: {
     color: tokens.colorNeutralForeground3,
@@ -23,15 +26,13 @@ interface EnvironmentPickerProps {
   value: string | undefined;
   onChange: (envId: string | undefined) => void;
   placeholder?: string;
-  /** Forwarded to the underlying Dropdown. */
-  dropdownProps?: Partial<DropdownProps>;
+  /** Forwarded to the searchable environment control. */
+  dropdownProps?: Partial<ComboboxProps>;
 }
 
 const ALL_OPTION = "__all__";
 
-/** Loads the first page of environments and lets the user pick one (or All).
- *  Tenants with more than ~500 envs will see the first page only; future
- *  upgrade: switch to a Combobox with server-side type-ahead. */
+/** Loads all environment pages; filters by display name or ID without changing scope. */
 export function EnvironmentPicker({
   value,
   onChange,
@@ -41,23 +42,34 @@ export function EnvironmentPicker({
   const styles = useStyles();
   const [envs, setEnvs] = useState<EnvironmentRow[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [search, setSearch] = useState<string>();
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const res = await listEnvironmentsPage();
-      if (cancelled) return;
-      if (res.ok) {
-        setEnvs(res.data.rows);
-        setPhase("ready");
-      } else {
-        setPhase("error");
+      try {
+        const res = await listEnvironments();
+        if (cancelled) return;
+        if (res.ok) {
+          setEnvs(res.data);
+          setPhase("ready");
+        } else {
+          setError(res.error);
+          setPhase("error");
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+          setPhase("error");
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const selectedValue = value ?? ALL_OPTION;
   const selectedText =
@@ -66,15 +78,23 @@ export function EnvironmentPicker({
       : envs.find((e) => e.id === value)?.displayName || value;
 
   return (
-    <Dropdown
+    <Field label="Environment" validationState={phase === "error" ? "error" : "none"}
+      validationMessage={error ? `Couldn't load environments. ${error}` : undefined}
+      hint={phase === "loading" ? "Loading all environments..." : undefined}>
+    <Combobox
       className={styles.root}
-      placeholder={placeholder}
-      value={selectedText}
+      placeholder={selectedText}
+      value={search ?? selectedText}
       selectedOptions={[selectedValue]}
+      onChange={(event) => setSearch(event.target.value)}
+      onOpenChange={(_, data) => setSearch(data.open ? "" : undefined)}
+      onBlur={() => setSearch(undefined)}
       onOptionSelect={(_e, data) => {
         const opt = data.optionValue;
-        if (!opt || opt === ALL_OPTION) onChange(undefined);
+        if (!opt) return;
+        if (opt === ALL_OPTION) onChange(undefined);
         else onChange(opt);
+        setSearch(undefined);
       }}
       disabled={phase === "loading"}
       {...dropdownProps}
@@ -82,16 +102,18 @@ export function EnvironmentPicker({
       <Option value={ALL_OPTION} text={placeholder}>
         {placeholder}
       </Option>
-      {envs.map((env) => (
+      {envs.filter((env) => `${env.displayName} ${env.id}`.toLowerCase().includes((search ?? "").toLowerCase())).map((env) => (
         <Option key={env.id} value={env.id} text={env.displayName || env.id}>
           {env.displayName || env.id}
+          <span className={styles.hint}> ({env.id})</span>
         </Option>
       ))}
-      {phase === "error" && (
-        <Option value="__err__" disabled text="Couldn't load environments">
-          <span className={styles.hint}>Couldn't load environments</span>
-        </Option>
-      )}
-    </Dropdown>
+      {phase === "ready" && search && !envs.some((env) => `${env.displayName} ${env.id}`.toLowerCase().includes(search.toLowerCase())) &&
+        <Option disabled text="No matching environments">No matching environments</Option>}
+    </Combobox>
+    {phase === "error" && <Button onClick={() => {
+      setPhase("loading"); setError(""); setAttempt((value) => value + 1);
+    }}>Retry environments</Button>}
+    </Field>
   );
 }
