@@ -29,13 +29,23 @@ const item = (n: number) => ({ name: `app-${n}`, type: "microsoft.powerapps/canv
   displayName: `Expense app ${n}`, environmentId: environment, createdBy: maker, ownerId: "other",
 } });
 const success = (items: unknown[], token?: string) => ({ ok: true, data: { items, skipToken: token, totalRecords: items.length } });
-function mount() { return render(<FluentProvider theme={webLightTheme}><MemoryRouter><MakerResearchView /></MemoryRouter></FluentProvider>); }
+function mount(path = "/") { return render(<FluentProvider theme={webLightTheme}><MemoryRouter initialEntries={[path]}><MakerResearchView /></MemoryRouter></FluentProvider>); }
+function click(name: string | RegExp) { fireEvent.click(screen.getByRole("button", { name })); }
+function step(name: "Scope" | "Query" | "Findings" | "Follow-up") {
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Investigation steps" })).getByRole("button", { name: new RegExp(`\\. ${name}$`) }));
+}
+function run() { step("Query"); click("Run investigation"); }
+function queryFirst() { fireEvent.click(screen.getByRole("radio", { name: /Query-first discovery/ })); }
+async function followUp() {
+  await screen.findByRole("heading", { name: "Review findings" });
+  click("Continue to follow-up");
+}
 function addEnvironment(id = environment) {
   fireEvent.change(screen.getByLabelText("Environment ID (GUID or Default-GUID)"), { target: { value: id } });
   fireEvent.click(screen.getByRole("button", { name: "Add environment" }));
 }
 function chooseScope() {
-  fireEvent.change(screen.getByLabelText("Maker GUID or exact email / UPN"), { target: { value: maker } });
+  fireEvent.change(screen.getByLabelText(/Maker GUID or exact email \/ UPN/), { target: { value: maker } });
   addEnvironment();
 }
 beforeEach(() => {
@@ -52,15 +62,20 @@ describe("Maker Research", () => {
     runRawQuery.mockResolvedValue(success([{ ...item(1), properties: { ...item(1).properties, ownerId: maker } }]));
     lookupUser.mockResolvedValue({ ok: true, data: { id: maker, displayName: "Alex", mail: "alex@example.test" } });
     mount(); addEnvironment();
-    fireEvent.click(screen.getByLabelText("Investigation approach"));
-    fireEvent.click(screen.getByRole("option", { name: "Query-first discovery" }));
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    queryFirst();
+    run();
+    await followUp();
     await waitFor(() => expect(screen.getByRole("button", { name: "Prepare maker review" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Prepare maker review" }));
     await screen.findByLabelText("To (simulation only)");
     fireEvent.click(screen.getByRole("button", { name: "Simulate send" }));
     expect(screen.getByRole("region", { name: "Owner follow-ups" })).toHaveTextContent("1 simulated sent");
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    click("Back to findings");
+    await followUp();
+    expect(screen.getByRole("region", { name: "Owner follow-ups" })).toHaveTextContent("1 simulated sent");
+    expect(runRawQuery).toHaveBeenCalledOnce();
+    run();
+    await followUp();
     await waitFor(() => expect(screen.getByRole("button", { name: "Prepare maker review" })).toBeEnabled());
     expect(screen.queryByRole("region", { name: "Owner follow-ups" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("To (simulation only)")).not.toBeInTheDocument();
@@ -71,96 +86,107 @@ describe("Maker Research", () => {
       .mockResolvedValueOnce(success([{ ...item(2), properties: { ...item(2).properties, ownerId: owner } }]));
     lookupUser.mockImplementation(async (id: string) => ({ ok: true, data: { id, displayName: id === owner ? "Current owner" : "Creator", mail: `${id === owner ? "owner" : "creator"}@example.test` } }));
     mount(); chooseScope();
-    fireEvent.click(screen.getByLabelText("Investigation approach"));
-    fireEvent.click(screen.getByRole("option", { name: "Query-first discovery" }));
+    queryFirst();
     expect(screen.queryByLabelText("Maker relationship")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Maker GUID or exact email / UPN")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Maker GUID or exact email \/ UPN/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Standard-harness agents" }));
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
     const query = JSON.stringify(runRawQuery.mock.calls[0][0]);
     expect(query).toContain("properties.harness"); expect(query).toContain("Standard");
     expect(query).not.toContain(maker);
-    expect(screen.getByRole("button", { name: "Prepare maker review" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue to follow-up" })).toBeDisabled();
     expect(screen.queryByLabelText("Use loaded rows only (explicitly partial inventory)")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Select Expense app 1")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load all results" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Prepare maker review" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue to follow-up" })).toBeEnabled());
+    await followUp();
     fireEvent.click(screen.getByRole("button", { name: "Prepare maker review" }));
     await screen.findByLabelText("To (simulation only)");
     expect(screen.getByLabelText("To (simulation only)")).toHaveValue("owner@example.test");
     expect(screen.getByLabelText("Email preview")).toHaveTextContent("currently owned by you");
     expect(runRawQuery).toHaveBeenCalledTimes(2);
     expect(runRawQuery.mock.calls[1][1]).toEqual({ Top: 500, Skip: 1, SkipToken: "next" });
-    addEnvironment(secondEnvironment);
+    step("Scope"); addEnvironment(secondEnvironment); step("Follow-up");
     expect(screen.queryByLabelText("To (simulation only)")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Prepare maker review" })).toBeDisabled();
+    expect(within(screen.getByRole("region", { name: "Follow-up workspace" })).getByText("The scope or query changed. Run the investigation again.")).toBeVisible();
   });
   it("keeps query-first Advanced aggregates inspection-only", async () => {
     runRawQuery.mockResolvedValueOnce(success([{ count_: 10 }]));
     mount(); addEnvironment();
-    fireEvent.click(screen.getByLabelText("Investigation approach"));
-    fireEvent.click(screen.getByRole("option", { name: "Query-first discovery" }));
-    expect(screen.getByRole("tab", { name: "Advanced" })).toBeVisible();
+    queryFirst();
+    step("Query"); click("Customize query");
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
     fireEvent.change(screen.getByLabelText("Advanced clauses JSON"), { target: { value: '[{"$type":"count"}]' } });
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByText("Advanced/custom output is not a verified resource list for email follow-up.");
-    expect(screen.getByRole("button", { name: "Prepare maker review" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue to follow-up" })).toBeDisabled();
     expect(lookupUser).not.toHaveBeenCalled();
   });
   it("requires environment selection, executes a maker-scoped query and provides friendly manual follow-up", async () => {
     runRawQuery.mockResolvedValueOnce(success([item(1)]));
     mount();
-    expect(screen.getByRole("button", { name: "Run investigation" })).toBeDisabled();
-    chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    expect(screen.getByRole("button", { name: "Continue to query" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Run investigation" })).not.toBeInTheDocument();
+    addEnvironment();
+    expect(screen.getByText("Enter a maker GUID or resolve an exact email / UPN.")).toBeVisible();
+    fireEvent.change(screen.getByLabelText(/Maker GUID or exact email \/ UPN/), { target: { value: maker } });
+    click("Continue to query");
+    expect(screen.getByRole("heading", { name: "Review and run your query" })).toHaveFocus();
+    click("Run investigation");
     await screen.findByRole("link", { name: "Expense app 1" });
+    expect(screen.getByRole("heading", { name: "Review findings" })).toHaveFocus();
     expect(runRawQuery.mock.calls[0][1]).toEqual({ Top: 500, Skip: 0, SkipToken: "" });
     expect(JSON.stringify(runRawQuery.mock.calls[0][0])).toContain(maker);
+    await followUp();
     expect(screen.getByLabelText("Email preview")).toHaveTextContent("created by you");
     fireEvent.click(screen.getByRole("button", { name: "Download resource CSV" }));
     expect(downloadCsv).toHaveBeenCalledWith("maker-resources-complete", expect.stringContaining("Expense app 1"));
     expect(downloadCsv.mock.calls[0][1]).not.toContain("microsoft.powerapps");
     expect(sessionStorage.length).toBe(0);
-    expect(screen.getByRole("button", { name: /Resource actions/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Resource actions/ })).not.toBeInTheDocument();
   });
   it("runs an environment maker breakdown without a selected maker, then drills into one maker", async () => {
     runRawQuery.mockResolvedValueOnce(success([{ makerId: maker, resourceFamily: "Agents", resourceCount: 5 }]));
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Makers in scope" }));
     addEnvironment();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     const makerButton = await screen.findByRole("button", { name: maker });
     expect(screen.getByRole("region", { name: "Maker resource breakdown" })).toHaveTextContent("5");
-    expect(screen.getByRole("button", { name: "Copy formatted email" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue to follow-up" })).toBeDisabled();
     fireEvent.click(makerButton);
-    expect(screen.getByLabelText("Maker GUID or exact email / UPN")).toHaveValue(maker);
-    expect(screen.getByText(/Investigation changed - run again/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Review and run your query" })).toHaveFocus();
+    step("Scope");
+    expect(screen.getByLabelText(/Maker GUID or exact email \/ UPN/)).toHaveValue(maker);
+    step("Findings");
+    expect(screen.getByText(/Investigation changed - run again/)).toBeVisible();
   });
   it("does not display final aggregate counts before every page has loaded", async () => {
     runRawQuery.mockResolvedValueOnce(success([{ makerId: maker, resourceFamily: "Apps", resourceCount: 5 }], "next"));
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Makers in scope" }));
     addEnvironment();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByText("Load all aggregate pages before displaying final maker counts.");
     expect(screen.queryByRole("region", { name: "Maker resource breakdown" })).not.toBeInTheDocument();
   });
   it("requires explicit partial follow-up and invalidates output after a scope edit", async () => {
     runRawQuery.mockResolvedValueOnce(success([item(1)], "next"));
     mount(); chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
+    await followUp();
     expect(screen.getByRole("button", { name: "Download resource CSV" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Use loaded rows only (explicitly partial inventory)"));
     expect(screen.getByLabelText("Email preview")).toHaveTextContent("Partial inventory");
-    expect(screen.getByRole("button", { name: "Prepare owner follow-up" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Prepare owner follow-up" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download resource CSV" }));
     expect(downloadCsv.mock.calls[0][0]).toBe("maker-resources-partial");
-    addEnvironment(secondEnvironment);
-    expect(screen.getByRole("button", { name: "Download resource CSV" })).toBeDisabled();
+    step("Scope"); addEnvironment(secondEnvironment); step("Follow-up");
+    expect(screen.queryByRole("button", { name: "Download resource CSV" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Email preview")).not.toBeInTheDocument();
+    step("Findings");
     expect(screen.getByRole("button", { name: "Load more" })).toBeDisabled();
   });
   it("resolves exact email candidates explicitly and retains GUID investigation on an identity miss", async () => {
@@ -169,32 +195,42 @@ describe("Maker Research", () => {
       { id: "33333333-3333-3333-3333-333333333333", displayName: "Alex B", mail: "alex@example.test" },
     ] });
     mount();
-    fireEvent.change(screen.getByLabelText("Maker GUID or exact email / UPN"), { target: { value: "alex@example.test" } });
+    fireEvent.change(screen.getByLabelText(/Maker GUID or exact email \/ UPN/), { target: { value: "alex@example.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Resolve maker" }));
     fireEvent.click(await screen.findByRole("button", { name: /Alex A -/ }));
     expect(screen.getByText(/Alex A - alex@example.test/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Maker GUID or exact email / UPN"), { target: { value: maker } });
+    fireEvent.change(screen.getByLabelText(/Maker GUID or exact email \/ UPN/), { target: { value: maker } });
     fireEvent.click(screen.getByRole("button", { name: "Resolve maker" }));
     await screen.findByText(/Could not locate a current user/);
     addEnvironment();
-    expect(screen.getByRole("button", { name: "Run investigation" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue to query" })).toBeEnabled();
   });
-  it("ignores late identity and inventory responses after the input changes", async () => {
+  it("stays on Query after cancellation and ignores a late inventory result", async () => {
     let finish!: (value: ReturnType<typeof success>) => void;
     runRawQuery.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     mount(); chooseScope();
     addEnvironment(secondEnvironment);
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
-    fireEvent.change(screen.getByLabelText("Maker GUID or exact email / UPN"), { target: { value: "" } });
+    run();
+    click("Cancel loading");
     await act(async () => { finish(success([item(9)])); });
     expect(screen.queryByRole("link", { name: "Expense app 9" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Review and run your query" })).toBeVisible();
+  });
+  it("keeps a failed initial query on Query and supports an explicit retry", async () => {
+    runRawQuery.mockResolvedValueOnce({ ok: false, error: "Inventory unavailable" }).mockResolvedValueOnce(success([item(1)]));
+    mount(); chooseScope(); run();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Inventory unavailable");
+    expect(screen.getByRole("heading", { name: "Review and run your query" })).toBeVisible();
+    click("Run investigation");
+    expect(await screen.findByRole("link", { name: "Expense app 1" })).toBeVisible();
   });
   it("saves reusable email text with the query, never selected maker/environment bindings", async () => {
     createMakerResearchQuery.mockResolvedValueOnce({ id: "saved", revisionId: "rev", name: "Review" });
-    mount(); chooseScope();
+    mount(); chooseScope(); queryFirst();
     addEnvironment(secondEnvironment);
-    fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "Review" } });
-    fireEvent.change(screen.getByLabelText("Admin message"), { target: { value: "Please review these resources." } });
+    step("Query"); click("Save reusable template");
+    fireEvent.change(screen.getByLabelText(/Template name/), { target: { value: "Review" } });
+    fireEvent.change(screen.getByLabelText("Reusable admin message"), { target: { value: "Please review these resources." } });
     fireEvent.click(screen.getByRole("button", { name: "Save as new template" }));
     await waitFor(() => expect(createMakerResearchQuery).toHaveBeenCalledOnce());
     const payload = JSON.stringify(createMakerResearchQuery.mock.calls[0][0]);
@@ -221,30 +257,33 @@ describe("Maker Research", () => {
     };
     listMakerResearchQueries.mockResolvedValue([template, { ...template, id: "legacy", name: "Legacy query", presentation: undefined, followup: undefined }]);
     runRawQuery.mockResolvedValue(success([{ ...item(1), properties: { ...item(1).properties, flag: false } }]));
-    mount(); chooseScope();
-    fireEvent.click(await screen.findByRole("button", { name: "Saved layout" }));
-    expect(screen.getByLabelText("Admin message")).toHaveValue("Reusable review");
+    mount("/?load=layout"); chooseScope();
+    await screen.findByText("Saved layout");
     const otherMaker = "44444444-4444-4444-4444-444444444444";
-    fireEvent.change(screen.getByLabelText("Maker GUID or exact email / UPN"), { target: { value: otherMaker } });
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    fireEvent.change(screen.getByLabelText(/Maker GUID or exact email \/ UPN/), { target: { value: otherMaker } });
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
     expect(JSON.stringify(runRawQuery.mock.calls[0][0])).toContain(otherMaker);
     fireEvent.click(screen.getByRole("tab", { name: "Apps (1)" }));
+    expect(within(screen.getByRole("region", { name: "Apps maker resources" })).getByLabelText("Flag column options")).toBeInTheDocument();
+    await followUp();
+    expect(screen.getByLabelText("Admin message")).toHaveValue("Reusable review");
     expect(screen.getByLabelText("Email preview")).toHaveTextContent("Flag");
     expect(screen.getByLabelText("Email preview")).toHaveTextContent("false");
-    expect(within(screen.getByRole("region", { name: "Apps maker resources" })).getByLabelText("Flag column options")).toBeInTheDocument();
+    click("Back to findings");
     fireEvent.click(screen.getByRole("button", { name: "Save Findings setup as template" }));
-    expect(screen.getByText("Save reusable template").parentElement).toHaveAttribute("open");
+    expect(screen.getByRole("dialog", { name: "Save reusable template" })).toBeVisible();
     createMakerResearchQuery.mockResolvedValueOnce(template);
     fireEvent.click(screen.getByRole("button", { name: "Save as new template" }));
     await waitFor(() => expect(createMakerResearchQuery).toHaveBeenCalledOnce());
     expect(createMakerResearchQuery.mock.calls[0][0].presentation.Apps).toMatchObject(template.presentation!.Apps!);
-    fireEvent.click(screen.getByRole("button", { name: "Legacy query" }));
+    await screen.findByText(/Reusable template saved:/);
+    step("Scope"); click("Use a template"); click("Legacy query");
+    run();
+    await followUp();
     expect(screen.getByLabelText("Admin message")).toHaveValue(DEFAULT_MESSAGE);
     expect(screen.getByLabelText("Closing / team signature")).toHaveValue("");
     expect(screen.queryByLabelText("Flag column options")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
-    await screen.findByLabelText("Email preview");
     expect(screen.getByLabelText("Email preview")).not.toHaveTextContent("Flag");
     expect(screen.getByLabelText("Email preview")).not.toHaveTextContent("Reusable review");
   });
@@ -256,9 +295,10 @@ describe("Maker Research", () => {
     ]));
     lookupUser.mockResolvedValue({ ok: true, data: { id: maker, displayName: "Alex", mail: "alex@example.test" } });
     mount(); chooseScope();
-    fireEvent.change(screen.getByLabelText("Admin message"), { target: { value: "Default review text" } });
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
+    await followUp();
+    fireEvent.change(screen.getByLabelText("Admin message"), { target: { value: "Default review text" } });
     fireEvent.click(screen.getByRole("button", { name: "Prepare owner follow-up" }));
     const queue = await screen.findByRole("region", { name: "Owner follow-ups" });
     await within(queue).findByLabelText("To (simulation only)");
@@ -270,7 +310,8 @@ describe("Maker Research", () => {
     expect(within(screen.getByRole("region", { name: "Investigation follow-up" })).getByLabelText("Admin message")).toHaveValue("Default review text");
     expect(within(screen.getByRole("region", { name: "Investigation follow-up" })).getByLabelText("Email preview")).toHaveTextContent("Expense app 2");
     createMakerResearchQuery.mockResolvedValueOnce({ id: "owner-template", name: "Owner review", revisionId: "revision" });
-    fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "Owner review" } });
+    click("Save reusable template");
+    fireEvent.change(screen.getByLabelText(/Template name/), { target: { value: "Owner review" } });
     fireEvent.click(screen.getByRole("button", { name: "Save as new template" }));
     await waitFor(() => expect(createMakerResearchQuery).toHaveBeenCalledOnce());
     const saved = JSON.stringify(createMakerResearchQuery.mock.calls[0][0]);
@@ -281,9 +322,11 @@ describe("Maker Research", () => {
     expect(saved).not.toContain(otherOwner);
     expect(lookupUser).toHaveBeenCalledWith(maker);
     expect(lookupUser).not.toHaveBeenCalledWith(otherOwner);
+    await screen.findByText(/Reusable template saved:/);
     fireEvent.click(within(queue).getByRole("button", { name: "Simulate send" }));
     expect(queue).toHaveTextContent("1 simulated sent");
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
+    await followUp();
     await waitFor(() => expect(screen.queryByRole("region", { name: "Owner follow-ups" })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Prepare owner follow-up" })).toBeEnabled();
   });
@@ -291,57 +334,59 @@ describe("Maker Research", () => {
     let finish!: (value: { ok: true; data: { id: string; displayName: string }[] }) => void;
     searchUsersByEmail.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     mount();
-    fireEvent.change(screen.getByLabelText("Maker GUID or exact email / UPN"), { target: { value: "alex@example.test" } });
+    fireEvent.change(screen.getByLabelText(/Maker GUID or exact email \/ UPN/), { target: { value: "alex@example.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Resolve maker" }));
-    fireEvent.change(screen.getByLabelText("Maker GUID or exact email / UPN"), { target: { value: maker } });
+    fireEvent.change(screen.getByLabelText(/Maker GUID or exact email \/ UPN/), { target: { value: maker } });
     await act(async () => { finish({ ok: true, data: [{ id: "33333333-3333-3333-3333-333333333333", displayName: "Previous person" }] }); });
     expect(screen.queryByText(/Previous person/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Maker GUID or exact email / UPN")).toHaveValue(maker);
+    expect(screen.getByLabelText(/Maker GUID or exact email \/ UPN/)).toHaveValue(maker);
   });
   it("resets partial consent for a new run and surfaces rich-clipboard refusal", async () => {
     runRawQuery.mockResolvedValue(success([item(1)], "next"));
     mount(); chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
+    await followUp();
     fireEvent.click(screen.getByLabelText("Use loaded rows only (explicitly partial inventory)"));
     vi.stubGlobal("ClipboardItem", undefined);
     fireEvent.click(screen.getByRole("button", { name: "Copy formatted email" }));
     await screen.findByText(/Email copy failed: Formatted copying is unavailable/);
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await waitFor(() => expect(runRawQuery).toHaveBeenCalledTimes(2));
+    await followUp();
     await waitFor(() => expect(screen.getByLabelText("Use loaded rows only (explicitly partial inventory)")).not.toBeChecked());
     expect(screen.getByRole("button", { name: "Download resource CSV" })).toBeDisabled();
   });
   it("displays actual Advanced output without persisting result-table preferences or enabling email", async () => {
     runRawQuery.mockResolvedValueOnce(success([{ resourceCount: 4 }]));
     mount(); chooseScope();
-    expect(screen.getByRole("tab", { name: "Advanced" })).toBeVisible();
+    step("Query"); click("Customize query");
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
     fireEvent.change(screen.getByLabelText("Advanced clauses JSON"), { target: { value: '[{"$type":"count"}]' } });
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByText("4");
     fireEvent.click(screen.getByLabelText("resourceCount column options"));
     fireEvent.click(screen.getByRole("button", { name: "Sort descending" }));
     expect(sessionStorage.length).toBe(0);
-    expect(screen.getByRole("button", { name: "Copy formatted email" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Prepare owner follow-up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue to follow-up" })).toBeDisabled();
   });
   it("stops a canonical scan that repeats resources even when its continuation token changes", async () => {
     runRawQuery.mockResolvedValueOnce(success([item(1)], "first")).mockResolvedValueOnce(success([item(1)], "second"));
     mount(); chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
     fireEvent.click(screen.getByRole("button", { name: "Load all results" }));
     await screen.findByText(/Inventory remains incomplete: The connector returned no new resource identities/);
     expect(runRawQuery).toHaveBeenCalledTimes(2);
     expect(runRawQuery.mock.calls[1][1]).toEqual({ Top: 500, Skip: 1, SkipToken: "first" });
-    expect(screen.getByRole("button", { name: "Load more" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    await followUp();
     expect(screen.getByRole("button", { name: "Download resource CSV" })).toBeDisabled();
   });
   it("shows 25 of 500 loaded resources, retains cross-page selection, and filters/exports the full loaded set", async () => {
     runRawQuery.mockResolvedValueOnce(success(Array.from({ length: 500 }, (_, n) => item(n + 1))));
     mount(); chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
     const table = screen.getByRole("region", { name: "Maker resources" });
     expect(within(table).getAllByRole("row")).toHaveLength(26);
@@ -352,19 +397,24 @@ describe("Maker Research", () => {
     expect(within(table).getByRole("link", { name: "Expense app 26" })).toBeInTheDocument();
     expect(within(table).queryByRole("link", { name: "Expense app 1" })).not.toBeInTheDocument();
     fireEvent.click(within(table).getByLabelText("Select Expense app 26"));
+    await followUp();
     fireEvent.click(screen.getByLabelText("Use selected resources only (2)"));
     fireEvent.click(screen.getByRole("button", { name: "Download resource CSV" }));
     expect(downloadCsv.mock.calls[0][1].split("\r\n")).toHaveLength(3);
     expect(downloadCsv.mock.calls[0][1]).toContain("Expense app 1,");
     expect(downloadCsv.mock.calls[0][1]).toContain("Expense app 26,");
+    click("Back to findings");
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     expect(within(table).getByLabelText("Select Expense app 1")).toBeChecked();
+    await followUp();
     fireEvent.click(screen.getByLabelText("Use selected resources only (2)"));
     fireEvent.click(screen.getByRole("button", { name: "Download resource CSV" }));
     expect(downloadCsv.mock.calls[1][1].split("\r\n")).toHaveLength(501);
     expect(downloadCsv.mock.calls[1][1]).toContain("Expense app 500");
     expect(within(screen.getByLabelText("Email preview")).getAllByRole("row")).toHaveLength(16);
+    step("Scope");
     fireEvent.change(screen.getByRole("combobox", { name: "Search and select environments" }), { target: { value: "No matches" } });
+    step("Findings");
     expect(screen.queryByText(/Investigation changed - run again/)).not.toBeInTheDocument();
     fireEvent.click(within(table).getByLabelText("Resource column options"));
     fireEvent.change(screen.getByLabelText("Resource filter value"), { target: { value: "Expense app 500" } });
@@ -373,12 +423,13 @@ describe("Maker Research", () => {
     expect(within(table).getByRole("link", { name: "Expense app 500" })).toBeInTheDocument();
     expect(runRawQuery).toHaveBeenCalledOnce();
     expect(runRawQuery.mock.calls[0][1]).toEqual({ Top: 500, Skip: 0, SkipToken: "" });
+    step("Query"); click("Customize query");
     expect(screen.getByLabelText("API batch size (1-500)")).toHaveValue(500);
   });
   it.each([0, 24, 25, 26])("handles display page boundaries with %i resources and resets a rerun", async (count) => {
     runRawQuery.mockResolvedValueOnce(success(Array.from({ length: count }, (_, n) => item(n + 1))));
     mount(); chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("region", { name: "Maker resources" });
     const table = screen.getByRole("region", { name: "Maker resources" });
     expect(within(table).getAllByRole("row")).toHaveLength(Math.min(25, count) + 1);
@@ -391,7 +442,7 @@ describe("Maker Research", () => {
       expect(within(table).getByRole("link", { name: "Expense app 26" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
       runRawQuery.mockResolvedValueOnce(success([item(1)]));
-      fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+      run();
       await waitFor(() => expect(within(table).getByRole("link", { name: "Expense app 1" })).toBeInTheDocument());
       expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
     }
@@ -400,13 +451,17 @@ describe("Maker Research", () => {
     runRawQuery.mockResolvedValueOnce(success(Array.from({ length: 26 }, (_, n) => item(n + 1)), "next"))
       .mockResolvedValueOnce(success([item(27)]));
     mount(); chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
+    await followUp();
     fireEvent.click(screen.getByLabelText("Use loaded rows only (explicitly partial inventory)"));
+    click("Back to findings");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await followUp();
     expect(screen.getByRole("button", { name: "Download resource CSV" })).toBeEnabled();
     expect(screen.getByLabelText("Use loaded rows only (explicitly partial inventory)")).toBeChecked();
     expect(runRawQuery).toHaveBeenCalledOnce();
+    click("Back to findings");
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     await screen.findByRole("link", { name: "Expense app 27" });
     expect(screen.getByRole("link", { name: "Expense app 26" })).toBeInTheDocument();
@@ -419,13 +474,13 @@ describe("Maker Research", () => {
       .mockResolvedValueOnce(success([]));
     mount(); chooseScope(); addEnvironment(secondEnvironment);
     fireEvent.click(screen.getByRole("button", { name: "Makers in scope" }));
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     const table = await screen.findByRole("region", { name: "Maker resource breakdown" });
     expect(within(table).getAllByRole("row")).toHaveLength(26);
     expect(within(table).queryByRole("button", { name: makers[25] })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(within(table).getByRole("button", { name: makers[25] }));
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("region", { name: "Maker resources" });
     const environmentClause = {
       $type: "where", FieldName: "tostring(properties.environmentId)", Operator: "in~",
@@ -441,29 +496,30 @@ describe("Maker Research", () => {
     fireEvent.click(screen.getByLabelText("All environments (explicit opt-in)"));
     fireEvent.click(screen.getByRole("button", { name: "Makers in scope" }));
     expect(screen.getByLabelText("All environments (explicit opt-in)")).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("region", { name: "Maker resource breakdown" });
     expect(JSON.stringify(runRawQuery.mock.calls[0][0])).not.toContain("tostring(properties.environmentId)");
+    step("Scope");
     fireEvent.click(screen.getByLabelText("All environments (explicit opt-in)"));
     expect(screen.getByRole("button", { name: /Remove environment Default/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Remove environment Sandbox/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear selected environments" }));
-    expect(screen.getByRole("button", { name: "Run investigation" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue to query" })).toBeDisabled();
   });
   it("paginates Advanced results without changing ordinary query defaults or enabling email", async () => {
     runRawQuery.mockResolvedValueOnce(success(Array.from({ length: 26 }, (_, n) => ({ name: `Custom ${n + 1}` }))));
     mount(); chooseScope();
-    expect(screen.getByRole("tab", { name: "Advanced" })).toBeVisible();
+    step("Query"); click("Customize query");
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
     fireEvent.change(screen.getByLabelText("Advanced clauses JSON"), { target: { value: '[{"$type":"project","FieldList":["name"]}]' } });
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     const table = await screen.findByRole("region", { name: "Projected / aggregate output" });
     expect(within(table).getAllByRole("row")).toHaveLength(26);
     expect(within(table).queryByText("Custom 26")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(within(table).getByText("Custom 26")).toBeInTheDocument();
     expect(runRawQuery).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Copy formatted email" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue to follow-up" })).toBeDisabled();
     expect(sessionStorage.length).toBe(0);
   });
   it("shows scoped family counts and tailored email/Findings columns while retaining cross-family selection", async () => {
@@ -477,7 +533,8 @@ describe("Maker Research", () => {
     }));
     runRawQuery.mockResolvedValueOnce(success([...agents, ...flows, item(1)]));
     mount(); chooseScope(); addEnvironment(secondEnvironment);
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
+    await followUp();
     const email = await screen.findByLabelText("Email preview");
     expect(email).toHaveTextContent("16 agents, 1 app, 26 flows, 0 Power Pages sites");
     expect(email).toHaveTextContent("across 2 environments containing these resources");
@@ -487,6 +544,7 @@ describe("Maker Research", () => {
     expect(within(email).getByRole("region", { name: "Flows email resources" })).toHaveTextContent("Showing 15 of 26 flows");
     expect(within(within(email).getByRole("region", { name: "Agents email resources" })).getAllByRole("row")).toHaveLength(16);
     expect(within(within(email).getByRole("region", { name: "Flows email resources" })).getAllByRole("row")).toHaveLength(16);
+    click("Back to findings");
     fireEvent.click(screen.getByRole("tab", { name: "Agents (16)" }));
     const agentTable = screen.getByRole("region", { name: "Agents maker resources" });
     expect(within(agentTable).getByLabelText("Harness column options")).toBeInTheDocument();
@@ -500,12 +558,14 @@ describe("Maker Research", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(within(flowTable).getByRole("link", { name: "Flow 25" })).toBeInTheDocument();
     expect(runRawQuery).toHaveBeenCalledOnce();
+    await followUp();
     fireEvent.click(screen.getByLabelText("Use selected resources only (2)"));
     expect(email).toHaveTextContent("1 agent, 0 apps, 1 flow, 0 Power Pages sites");
     expect(email).toHaveTextContent("Selected subset");
+    click("Back to findings");
     fireEvent.click(screen.getByRole("tab", { name: "Agents (16)" }));
     expect(screen.getByLabelText("Select Agent 0")).toBeChecked();
-    addEnvironment("44444444-4444-4444-4444-444444444444");
+    step("Scope"); addEnvironment("44444444-4444-4444-4444-444444444444"); step("Findings");
     expect(screen.queryByLabelText("Email preview")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy Agents clauses" })).toBeDisabled();
   });
@@ -516,7 +576,7 @@ describe("Maker Research", () => {
     try {
       runRawQuery.mockResolvedValueOnce(success([item(1)]));
       mount(); chooseScope(); addEnvironment(secondEnvironment);
-      fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+      run();
       await screen.findByRole("link", { name: "Expense app 1" });
       fireEvent.click(screen.getByRole("tab", { name: "Agents (0)" }));
       fireEvent.click(screen.getByRole("button", { name: "Copy Agents KQL" }));
@@ -549,7 +609,7 @@ describe("Maker Research", () => {
       { ...item(2), properties: { ...item(2).properties, futureScore: 7, settings: { enabled: false } } },
     ]));
     mount(); chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 2" });
     fireEvent.click(screen.getByRole("button", { name: "Inspect resource Expense app 2" }));
     const inspector = screen.getByRole("dialog", { name: "Resource inspector" });
@@ -565,6 +625,7 @@ describe("Maker Research", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add column" }));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     fireEvent.click(screen.getByRole("button", { name: "Close resource inspector" }));
+    await followUp();
     const email = screen.getByLabelText("Email preview");
     expect(within(email).getByRole("columnheader", { name: "Enabled setting" })).toBeInTheDocument();
     expect(email).toHaveTextContent("false");
@@ -572,6 +633,7 @@ describe("Maker Research", () => {
     expect(downloadCsv.mock.calls[0][1]).toContain("Enabled setting");
     expect(downloadCsv.mock.calls[0][1]).toContain("false");
     expect(downloadCsv.mock.calls[0][1]).not.toContain("futureScore");
+    click("Back to findings");
     fireEvent.click(screen.getByRole("tab", { name: "Apps (2)" }));
     expect(screen.getByLabelText("Enabled setting column options")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "All resources (2)" }));
@@ -587,7 +649,7 @@ describe("Maker Research", () => {
       { name: "flow-1", type: "microsoft.powerautomate/cloudflows", properties: { environmentId: environment, displayName: "Example flow", status: "Activated" } },
     ]));
     mount(); chooseScope();
-    fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
+    run();
     await screen.findByRole("link", { name: "Expense app 1" });
     fireEvent.click(screen.getByRole("tab", { name: "Apps (2)" }));
     fireEvent.click(screen.getByLabelText("Resource column options"));
@@ -600,12 +662,16 @@ describe("Maker Research", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add column" }));
     fireEvent.click(screen.getByLabelText("App subtype"));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await followUp();
     const email = screen.getByLabelText("Email preview");
     expect(within(within(email).getByRole("region", { name: "Apps email resources" })).getByRole("columnheader", { name: "Future score" })).toBeInTheDocument();
     expect(within(within(email).getByRole("region", { name: "Apps email resources" })).queryByRole("columnheader", { name: "App subtype" })).not.toBeInTheDocument();
+    click("Back to findings");
     fireEvent.click(screen.getByRole("tab", { name: "Flows (1)" }));
     expect(screen.queryByLabelText("Future score column options")).not.toBeInTheDocument();
+    await followUp();
     expect(within(within(email).getByRole("region", { name: "Flows email resources" })).getByRole("columnheader", { name: "State" })).toBeInTheDocument();
+    click("Back to findings");
     fireEvent.click(screen.getByRole("tab", { name: "Apps (2)" }));
     expect(screen.getByLabelText("Future score column options")).toBeInTheDocument();
     expect(runRawQuery).toHaveBeenCalledOnce();

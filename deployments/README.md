@@ -82,6 +82,12 @@ the native CLI is using the same tenant. Check for an existing destination app
 before creating one. Do not recreate or overwrite an app because its ID differs
 from development.
 
+Compare the outgoing frontend source with the prior published revision, not
+only the integration branch or installed registration. A published build may
+contain unmerged feature work. Account for those changes explicitly before
+replacing it, and verify the retained journeys in the actual new runtime;
+matching dependencies and a newer version do not establish feature parity.
+
 CLI app creation and external artifact deployment must be permitted by the
 destination's policies. Stop at a denied policy; do not enable settings, change
 repository type, or substitute Code App publishing to bypass it. Appropriate
