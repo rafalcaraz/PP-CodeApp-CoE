@@ -112,6 +112,10 @@ queries remain in Queries because their arbitrary clause shapes cannot be
 safely translated into client-side candidate predicates.
 
 Use **Preview candidates** to run only the Inventory API stage before a scan.
+Candidate counts and failed-environment coverage appear inline; expand
+**Candidate diagnostics and sample** when you need filter details or example
+agents. Preview is optional. **Run scan**, beside the scope controls, uses the
+current filters and columns whether or not you preview first.
 The preview reports the total matching agents and shows up to 20 agent and
 environment names. It does not invoke `ListRows-Dataverse`; a zero-candidate
 preview means the flow will intentionally be skipped until the candidate
