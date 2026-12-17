@@ -11,13 +11,15 @@ import { ResourceInspector, ResourceProperties } from "./ResourceProperties";
 
 const useStyles = makeStyles({
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: tokens.spacingHorizontalS },
+  tabs: { flexWrap: "wrap" },
 });
-export function ResourceFindings({ resources, selected, disabled, complete, runId, clauses, batchSize, views, onViewsChange, onSelect, onNotice, onError, selectable = true }: {
+export function ResourceFindings({ resources, selected, disabled, complete, runId, clauses, batchSize, views, onViewsChange, onSelect, onNotice, onError, selectable = true, visible = true }: {
   resources: ResearchResource[]; selected: Set<string>; disabled: boolean; complete: boolean;
   runId: string; clauses: Clause[]; batchSize: number; onSelect: (keys: Set<string>) => void;
   onNotice: (text: string) => void; onError: (text: string) => void;
   views: ResearchViews; onViewsChange: (views: ResearchViews) => void;
   selectable?: boolean;
+  visible?: boolean;
 }) {
   const styles = useStyles();
   const [inspection, setInspection] = useState<{ key: string; runId: string; open: boolean }>();
@@ -52,7 +54,7 @@ export function ResourceFindings({ resources, selected, disabled, complete, runI
       onClick={() => setInspection({ key: r.key, runId, open: true })}>Inspect resource</Button> },
   ];
   return <>
-    <TabList aria-label="Resource sections" selectedValue={family} onTabSelect={(_event, data) => {
+    <TabList className={styles.tabs} aria-label="Resource sections" selectedValue={family} onTabSelect={(_event, data) => {
       const value = data.value === "All" ? "All" : RESOURCE_FAMILIES.find((name) => name === data.value);
       if (value) {
         setFamily(value); setInspection(undefined);
@@ -74,7 +76,7 @@ export function ResourceFindings({ resources, selected, disabled, complete, runI
       renderColumnReference={(first, choosePath) => <ResourceProperties key={(inspected ?? first)?.key ?? "empty"} resource={inspected ?? first}
         fallback={!inspected} choosePath={choosePath} onNotice={onNotice} onError={onError} />}
       exportDisabled scope={`${rows.length} distinct resource/environment records loaded. ${complete ? "All query results loaded." : "Incomplete inventory; filters apply to loaded rows only."}`} />
-    {inspected && inspection?.open && <ResourceInspector resource={inspected} onClose={() => setInspection({ ...inspection, open: false })}
+    {visible && inspected && inspection?.open && <ResourceInspector resource={inspected} onClose={() => setInspection({ ...inspection, open: false })}
       onNotice={onNotice} onError={onError} />}
   </>;
 }

@@ -77,6 +77,27 @@ function renderView() {
 }
 
 describe("DeepScanView", () => {
+  it("explains an incomplete scope at both scan and candidate preview actions", async () => {
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("combobox", { name: "Source" }));
+    await user.click(await screen.findByRole("option", { name: /Copilot Studio agents \(Dataverse\)/i }));
+    await user.click(screen.getByRole("radio", { name: "Single environment" }));
+
+    const run = screen.getByRole("button", { name: "Run scan" });
+    const preview = screen.getByRole("button", { name: "Preview candidates" });
+    expect(run).toBeDisabled();
+    expect(preview).toBeDisabled();
+    expect(run).toHaveAccessibleDescription("Select an environment.");
+    expect(preview).toHaveAccessibleDescription("Select an environment.");
+
+    await user.click(screen.getByRole("radio", { name: "Entire tenant" }));
+    expect(run).toBeEnabled();
+    expect(preview).toBeEnabled();
+    expect(run).toHaveAccessibleDescription(/Entire tenant/);
+    expect(runDeepScanMock).not.toHaveBeenCalled();
+  });
+
   it("renders the seeded SharepointFormApp filter on mount", () => {
     renderView();
     expect(screen.getByText("Tenant scans")).toBeInTheDocument();
