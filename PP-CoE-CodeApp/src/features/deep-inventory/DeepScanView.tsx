@@ -23,7 +23,7 @@
  * be loaded into the Inventory API candidate-filter stage.
  */
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import {
   Button,
   Card,
@@ -149,6 +149,12 @@ const useStyles = makeStyles({
     paddingInlineStart: tokens.spacingHorizontalXL,
     color: tokens.colorNeutralForeground2,
     fontSize: tokens.fontSizeBase200,
+  },
+  previewDisclosure: {
+    "& summary": {
+      cursor: "pointer",
+      fontWeight: tokens.fontWeightSemibold,
+    },
   },
 });
 
@@ -302,7 +308,14 @@ export function DeepScanView() {
     useState<CandidatePreviewPhase>({ kind: "idle" });
   const [columns, setColumns] = useState<string[]>([]);
 
-  const canRun = isScopeValid(scope) && phase.kind !== "scanning";
+  const scopeHintId = useId();
+  const runHintId = useId();
+  const scopeIssue = scope.kind === "envGroup" && !scope.groupId
+    ? "Select an environment group."
+    : scope.kind === "env" && !scope.envId
+      ? "Select an environment."
+      : undefined;
+  const runIssue = phase.kind === "scanning" ? "A scan is running." : scopeIssue;
   const normalizedCandidateFilters = useMemo(
     () =>
       candidateFilters.map((filter) => {
@@ -386,7 +399,7 @@ export function DeepScanView() {
   return (
     <div className={styles.root}>
       <div className={styles.pageHeader}>
-        <Text size={700} weight="semibold">
+        <Text as="h1" size={700} weight="semibold">
           Tenant scans
         </Text>
         <Text size={300}>
@@ -401,7 +414,7 @@ export function DeepScanView() {
         <CardHeader
           header={<Text weight="semibold">Scan setup</Text>}
           description={
-            <Text size={200}>Pick a source, scope, filters, and columns.</Text>
+            <Text size={200}>Choose what to scan and where. Refine matches and output columns below.</Text>
           }
         />
         <Divider />
@@ -409,6 +422,7 @@ export function DeepScanView() {
           <div className={styles.field}>
             <Text className={styles.fieldLabel}>Source</Text>
             <Dropdown
+              aria-label="Source"
               value={source.label}
               selectedOptions={[sourceId]}
               onOptionSelect={(_e, data) => {
@@ -428,6 +442,41 @@ export function DeepScanView() {
             <Text className={styles.fieldLabel}>Scope</Text>
             <ScopePicker value={scope} onChange={changeScope} />
           </div>
+
+          <div className={styles.toolbar}>
+            <div className={styles.actionGroup}>
+              <Button
+                appearance="primary"
+                icon={<PlayRegular />}
+                onClick={start}
+                disabled={!!runIssue}
+                aria-describedby={runHintId}
+              >
+                Run scan
+              </Button>
+              <Text id={runHintId} size={200} role="status">
+                {runIssue ?? [
+                  scope.kind === "tenant" ? "Entire tenant" : scope.kind === "envGroup" ? "Selected group" : "Selected environment",
+                  `${filters.length + candidateFilters.length} filters`,
+                  columns.length ? `${columns.length} selected columns` : "Default columns",
+                ].join(" · ")}
+              </Text>
+            </div>
+            <Link
+              onClick={() => {
+                setFilters(seedFiltersForSource(sourceId));
+                setCandidateFilters([]);
+                setSavedCandidateQueryId("");
+                setSavedCandidateQueryError("");
+                setCandidatePreview({ kind: "idle" });
+                setColumns([]);
+                setScope({ kind: "tenant" });
+              }}
+            >
+              Reset scan setup
+            </Link>
+          </div>
+          <Divider />
 
           {sourceId === "copilot-agents-dataverse" && (
             <div className={styles.field}>
@@ -496,14 +545,15 @@ export function DeepScanView() {
                   appearance="secondary"
                   icon={<EyeRegular />}
                   onClick={() => void previewCandidates()}
-                  disabled={!isScopeValid(scope) || candidatePreview.kind === "running"}
+                  disabled={!!scopeIssue || candidatePreview.kind === "running"}
+                  aria-describedby={scopeHintId}
                 >
                   {candidatePreview.kind === "running"
                     ? "Previewing candidates…"
                     : "Preview candidates"}
                 </Button>
-                <Text size={200}>
-                  Inventory API only — this does not run ListRows-Dataverse.
+                <Text id={scopeHintId} size={200}>
+                  {scopeIssue ?? "Optional: checks Inventory API only, without querying Dataverse."}
                 </Text>
               </div>
               {candidatePreview.kind === "error" && (
@@ -525,48 +575,47 @@ export function DeepScanView() {
                       agents were found before applying the candidate filters.
                     </Text>
                   )}
-                  {candidatePreview.result.filterDiagnostics.map(
-                    (diagnostic) => (
-                      <Text key={diagnostic.path} size={200}>
-                        {diagnostic.path}:{" "}
-                        {diagnostic.matched.toLocaleString()} matched; observed{" "}
-                        {Object.entries(diagnostic.observedValues)
-                          .map(
-                            ([value, count]) =>
-                              `${value} (${count.toLocaleString()})`,
-                          )
-                          .join(", ") || "no values"}.
-                      </Text>
-                    ),
-                  )}
                   <Text size={200}>
-                    ListRows-Dataverse has not run. Running the scan will query
-                    Dataverse only for these candidates.
+                    ListRows-Dataverse has not run. The scan will check matching candidates in Dataverse.
                   </Text>
-                  {candidatePreview.result.sample.length > 0 && (
-                    <>
-                      <Text size={200}>
-                        Showing the first{" "}
-                        {candidatePreview.result.sample.length.toLocaleString()}:
-                      </Text>
-                      <ul className={styles.previewList}>
-                        {candidatePreview.result.sample.map((candidate) => (
-                          <li
-                            key={`${candidate.environmentId}::${candidate.id}`}
-                          >
-                            {candidate.displayName} —{" "}
-                            {candidate.environmentName}
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
                   {candidatePreview.result.errors.length > 0 && (
                     <Text className={styles.inlineError}>
                       {candidatePreview.result.errors.length} environment
                       {candidatePreview.result.errors.length === 1 ? "" : "s"}{" "}
                       could not be previewed.
                     </Text>
+                  )}
+                  {(candidatePreview.result.filterDiagnostics.length > 0 ||
+                    candidatePreview.result.sample.length > 0) && (
+                    <details className={styles.previewDisclosure}>
+                      <summary>Candidate diagnostics and sample</summary>
+                      <div className={styles.field}>
+                        {candidatePreview.result.filterDiagnostics.map((diagnostic) => (
+                          <Text key={diagnostic.path} size={200}>
+                            {diagnostic.path}:{" "}
+                            {diagnostic.matched.toLocaleString()} matched; observed{" "}
+                            {Object.entries(diagnostic.observedValues)
+                              .map(([value, count]) => `${value} (${count.toLocaleString()})`)
+                              .join(", ") || "no values"}.
+                          </Text>
+                        ))}
+                        {candidatePreview.result.sample.length > 0 && (
+                          <>
+                            <Text size={200}>
+                              Showing the first{" "}
+                              {candidatePreview.result.sample.length.toLocaleString()}:
+                            </Text>
+                            <ul className={styles.previewList}>
+                              {candidatePreview.result.sample.map((candidate) => (
+                                <li key={`${candidate.environmentId}::${candidate.id}`}>
+                                  {candidate.displayName} — {candidate.environmentName}
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                      </div>
+                    </details>
                   )}
                 </div>
               )}
@@ -600,32 +649,6 @@ export function DeepScanView() {
               onChange={setColumns}
               defaultColumns={source.defaultColumns}
             />
-          </div>
-
-          <div className={styles.toolbar}>
-            <div className={styles.actionGroup}>
-              <Button
-                appearance="primary"
-                icon={<PlayRegular />}
-                onClick={start}
-                disabled={!canRun}
-              >
-                Run scan
-              </Button>
-            </div>
-            <Link
-              onClick={() => {
-                setFilters(seedFiltersForSource(sourceId));
-                setCandidateFilters([]);
-                setSavedCandidateQueryId("");
-                setSavedCandidateQueryError("");
-                setCandidatePreview({ kind: "idle" });
-                setColumns([]);
-                setScope({ kind: "tenant" });
-              }}
-            >
-              Reset
-            </Link>
           </div>
         </div>
       </Card>
@@ -680,8 +703,9 @@ export function DeepScanView() {
             }
             description={
               <Text size={200}>
-                Click a name to open the resource detail page. The
-                Environment column links to the env detail.
+                {rows.length === 0
+                  ? "No loaded matches to export."
+                  : "CSV includes all currently loaded matches. Open a resource or environment by name."}
               </Text>
             }
             action={
@@ -725,13 +749,6 @@ export function DeepScanView() {
 }
 
 // ─── helpers ────────────────────────────────────────────────────────
-
-function isScopeValid(scope: DeepScanScope): boolean {
-  if (scope.kind === "tenant") return true;
-  if (scope.kind === "envGroup") return !!scope.groupId;
-  if (scope.kind === "env") return !!scope.envId;
-  return false;
-}
 
 /** Project the shared store snapshot into the simpler `ScanPhase`
  *  the render path uses (idle / scanning / ready). The full snapshot
