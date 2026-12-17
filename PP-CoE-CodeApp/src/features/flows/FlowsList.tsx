@@ -287,6 +287,7 @@ export function FlowsList() {
       filterControls={
         <>
           <Dropdown
+            aria-label="Resource type"
             className={styles.typeDropdown}
             multiselect
             placeholder="All types"
@@ -301,6 +302,7 @@ export function FlowsList() {
             ))}
           </Dropdown>
           <Dropdown
+            aria-label="Status"
             className={styles.stateDropdown}
             placeholder="Any status"
             value={STATUS_OPTIONS.find((s) => s.value === statusFilter)?.label ?? "Any status"}
@@ -314,6 +316,7 @@ export function FlowsList() {
             ))}
           </Dropdown>
           <Dropdown
+            aria-label="Trigger"
             className={styles.stateDropdown}
             placeholder="Any trigger"
             value={

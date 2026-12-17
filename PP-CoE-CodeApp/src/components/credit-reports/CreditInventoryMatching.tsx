@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useMemo } from "react";
 import { Button, Checkbox, Spinner, Text } from "@fluentui/react-components";
 import { ErrorPane } from "../Status";
@@ -34,9 +35,9 @@ export function CreditInventoryMatching({ dashboard, managedApps = false }: { da
       onClick={() => void (managedApps ? dashboard.matchManagedApps() : dashboard.matchInventory())}>
       {managedApps ? inventory ? "Refresh managed app matching" : "Match managed apps to inventory" : inventory ? "Refresh agent matching" : "Match report resources to inventory"}
     </Button>
-    {inventory && <details><summary>About this match</summary><Text size={200} className={styles.muted}>{managedApps
+    {inventory && <Disclosure summary={"About this match"}><Text size={200} className={styles.muted}>{managedApps
       ? "Names and group membership are current, not historical. Unmatched AppStudio resources stay in totals; an inventory miss does not prove that an app was deleted."
-      : "Unmapped usage stays in totals and may include non-agent resources, agents no longer in inventory, missing schemas or conflicting identities. Current schema equality is a family candidate, not verified ALM lineage."}</Text></details>}
+      : "Unmapped usage stays in totals and may include non-agent resources, agents no longer in inventory, missing schemas or conflicting identities. Current schema equality is a family candidate, not verified ALM lineage."}</Text></Disclosure>}
     {error && <ErrorPane title="Report inventory matching failed" message={error} />}
   </section>;
 }

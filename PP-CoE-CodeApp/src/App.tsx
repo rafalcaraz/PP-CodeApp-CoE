@@ -6,7 +6,8 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { HashRouter, Route, Routes } from "react-router-dom";
-import { SideNav } from "./components/SideNav";
+import { ResponsiveNavigation } from "./app/ResponsiveNavigation";
+import { WorkspaceBoundary } from "./app/WorkspaceBoundary";
 import { TopBar } from "./components/TopBar";
 import { UserLookupProvider } from "./components/UserLookupProvider";
 import { AdminAccessGate } from "./components/AdminAccessGate";
@@ -57,12 +58,15 @@ const useStyles = makeStyles({
     flex: 1,
     minHeight: 0,
     display: "flex",
+    "@media (max-width: 900px)": { flexDirection: "column" },
   },
   content: {
+    containerType: "inline-size",
     flex: 1,
     minWidth: 0,
     overflow: "auto",
     padding: tokens.spacingHorizontalXXL,
+    "@media (max-width: 900px)": { padding: tokens.spacingHorizontalM },
   },
 });
 
@@ -79,11 +83,12 @@ function AppShell() {
       <TopBar />
       <ManagedAppsMoveStatus />
       <div className={styles.body}>
-        <SideNav />
+        <ResponsiveNavigation />
         <main className={styles.content}>
           {/* Single Suspense boundary catches every lazy route. The fallback
               is brief (chunk sizes are small and the browser caches them) so
               one shared spinner reads as a normal page-level loading state. */}
+          <WorkspaceBoundary>
           <Suspense fallback={<LoadingPane label="Loading…" />}>
             <Routes>
               <Route path="/" element={<HomeRedirect />} />
@@ -110,6 +115,7 @@ function AppShell() {
               <Route path="*" element={<HomeRedirect />} />
             </Routes>
           </Suspense>
+          </WorkspaceBoundary>
         </main>
       </div>
     </div>

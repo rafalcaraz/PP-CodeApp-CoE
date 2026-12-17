@@ -1,3 +1,4 @@
+import { Disclosure } from "../../../shared/ui/Disclosure";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Badge, Button, Card, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, Input, Option, Spinner, Text, Textarea, makeStyles, tokens } from "@fluentui/react-components";
@@ -309,7 +310,7 @@ export function MakerResearchView() {
     <Card className={styles.section}>
       <div className={styles.row}><Text as="h2" size={500} weight="semibold">Query workspace</Text>{loaded && <Badge>{loaded.name}</Badge>}</div>
       <Text>Maker/environment predicates are supplied by the scope controls. Templates retain the reusable query, Findings layouts and reusable message/signature, not investigation bindings or results.</Text>
-      <details><summary>Customize query (Basic / Advanced)</summary><div className={styles.section}>
+      <Disclosure open summary={"Customize query (Basic / Advanced)"}><div className={styles.section}>
         <QueryEditorFields spec={spec} mode={mode} advancedText={advancedText} fields={fields} availableTypes={RESEARCH_TYPES} pageSizeLabel="API batch size (1-500)"
           onSpecChange={(patch) => { invalidate(); setSpec((s) => ({ ...s, ...patch })); }}
           onModeChange={(next) => {
@@ -323,7 +324,7 @@ export function MakerResearchView() {
             try { invalidate(); setAdvancedText(JSON.stringify(buildQueryExecutionPlan(spec, new Date()).clauses, null, 2)); }
             catch (cause) { setError(`Advanced seed failed: ${message(cause)}`); }
           }} />
-      </div></details>
+      </div></Disclosure>
       {compiled.error && <Text>{compiled.error}</Text>}
       {mode === "advanced" && scope.exercise === "summary" && <Text>Advanced output is custom: environment scope still applies, but return to Basic for the standard maker breakdown.</Text>}
       <div className={styles.row}>
@@ -332,12 +333,12 @@ export function MakerResearchView() {
         <Button icon={<CopyRegular />} disabled={!!compiled.error} onClick={() => void copy("Clauses array", JSON.stringify(shownClauses, null, 2))}>Copy clauses</Button>
         <Button icon={<CopyRegular />} disabled={!Number.isInteger(spec.limit) || spec.limit < 1 || spec.limit > 500} onClick={() => void copy("Initial pagination options", JSON.stringify(options, null, 2))}>Copy Options</Button>
       </div>
-      <details><summary>{run && !stale ? "Executed query" : "Populated query preview"}: KQL, clauses, and separate Options</summary>
+      <Disclosure summary={<>{run && !stale ? "Executed query" : "Populated query preview"}: KQL, clauses, and separate Options</>}>
         {kql.error ? <Text>KQL unavailable: {kql.error}</Text> : <pre className={styles.code}>{kql.text}</pre>}
         <Text weight="semibold">Clauses array</Text><pre className={styles.code}>{JSON.stringify(shownClauses, null, 2)}</pre>
         <Text weight="semibold">Options (separate input; starts a new query)</Text><pre className={styles.code}>{JSON.stringify(options, null, 2)}</pre>
-      </details>
-      <details ref={savePanel} tabIndex={-1} open={saveOpen} onToggle={(event) => setSaveOpen(event.currentTarget.open)}><summary>Save reusable template</summary><div className={styles.section}>
+      </Disclosure>
+      <Disclosure ref={savePanel} tabIndex={-1} open={saveOpen} onToggle={(event) => setSaveOpen(event.currentTarget.open)} summary={"Save reusable template"}><div className={styles.section}>
         <Text>Save the query, visible columns/custom paths, widths/sort and reusable message/signature. Temporary table filters, identities, environments, results and simulated status are excluded. Review text for maker-specific wording before saving; saved text is not automatically anonymized.</Text>
         {queryFirst && <>
           <Field label="Reusable admin message"><Textarea value={followupDefaults.message} onChange={(_event, data) => setFollowupDefaults((draft) => ({ ...draft, message: data.value }))} /></Field>
@@ -349,7 +350,7 @@ export function MakerResearchView() {
         <div className={styles.row}><Button icon={<SaveRegular />} disabled={saving || !name.trim()} onClick={() => void save(false)}>Save as new template</Button>
           {loaded && <><Button disabled={saving || !name.trim()} onClick={() => void save(true)}>Update template</Button><Button disabled={saving} onClick={() => setDeleteOpen(true)}>Delete template</Button></>}
         </div>
-      </div></details>
+      </div></Disclosure>
     </Card>
     {busy && <div role="status"><Spinner size="small" label="Loading investigation" /><Button onClick={() => { generation.current++; busyRef.current = false; setBusy(false); setError("Loading cancelled. Only previously loaded rows are available; an unfinished result remains partial."); }}>Cancel loading</Button></div>}
     {run && <Card className={styles.section}>

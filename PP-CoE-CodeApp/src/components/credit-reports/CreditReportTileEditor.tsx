@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useState } from "react";
 import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Select, Text } from "@fluentui/react-components";
 import type { DashboardTile, TileSize } from "../../data/dashboards";
@@ -49,7 +50,7 @@ export function CreditReportTileEditor({ tile: initial, source, onSave, onClose,
         <option value="">Follow reporting controls</option><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option>
       </Select></Field>}
       {config.view === "rolling30" && <Text size={200}>Trailing 30 calendar days on each UTC date. Available lookback before From is included; incomplete windows are marked.</Text>}
-      <details><summary>Preview report tile</summary><CreditReportTile tile={tile} source={source} /></details>
+      <Disclosure summary={"Preview report tile"}><CreditReportTile tile={tile} source={source} /></Disclosure>
     </DialogContent><DialogActions><Button disabled={saving} onClick={onClose}>Cancel</Button>
       <Button appearance="primary" disabled={saving || !tile.title.trim()} onClick={() => onSave({ ...tile, title: tile.title.trim(), source: "credit-report", creditReport: config,
         viz: { ...tile.viz, type: config.view === "summary" ? "kpi" : config.view === "ranking" ? "bar" : config.view === "line" || config.view === "rolling30" ? "line" : config.view === "trend" || config.view === "family" ? "stackedBar" : "table" },

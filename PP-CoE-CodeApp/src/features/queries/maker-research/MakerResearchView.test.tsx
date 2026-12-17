@@ -101,7 +101,7 @@ describe("Maker Research", () => {
     mount(); addEnvironment();
     fireEvent.click(screen.getByLabelText("Investigation approach"));
     fireEvent.click(screen.getByRole("option", { name: "Query-first discovery" }));
-    fireEvent.click(screen.getByText("Customize query (Basic / Advanced)"));
+    expect(screen.getByRole("tab", { name: "Advanced" })).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
     fireEvent.change(screen.getByLabelText("Advanced clauses JSON"), { target: { value: '[{"$type":"count"}]' } });
     fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
@@ -315,7 +315,7 @@ describe("Maker Research", () => {
   it("displays actual Advanced output without persisting result-table preferences or enabling email", async () => {
     runRawQuery.mockResolvedValueOnce(success([{ resourceCount: 4 }]));
     mount(); chooseScope();
-    fireEvent.click(screen.getByText("Customize query (Basic / Advanced)"));
+    expect(screen.getByRole("tab", { name: "Advanced" })).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
     fireEvent.change(screen.getByLabelText("Advanced clauses JSON"), { target: { value: '[{"$type":"count"}]' } });
     fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));
@@ -453,7 +453,7 @@ describe("Maker Research", () => {
   it("paginates Advanced results without changing ordinary query defaults or enabling email", async () => {
     runRawQuery.mockResolvedValueOnce(success(Array.from({ length: 26 }, (_, n) => ({ name: `Custom ${n + 1}` }))));
     mount(); chooseScope();
-    fireEvent.click(screen.getByText("Customize query (Basic / Advanced)"));
+    expect(screen.getByRole("tab", { name: "Advanced" })).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
     fireEvent.change(screen.getByLabelText("Advanced clauses JSON"), { target: { value: '[{"$type":"project","FieldList":["name"]}]' } });
     fireEvent.click(screen.getByRole("button", { name: "Run investigation" }));

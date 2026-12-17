@@ -58,7 +58,7 @@ describe("Consumption & Value", () => {
   it("updates every deployment projection for selected environments, retains labels and returns from drill-down", async () => {
     await load(); mount();
     await compareWorkload();
-    fireEvent.click(screen.getByText("Environments: 3 of 3 selected"));
+    expect(screen.getByRole("group", { name: "Environments in this comparison" })).toBeVisible();
     fireEvent.change(screen.getByLabelText("Temporary stage for Development"), { target: { value: "Dev" } });
     fireEvent.change(screen.getByLabelText("Temporary stage for Staging"), { target: { value: "Dev" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Production" }));
@@ -247,7 +247,7 @@ describe("Consumption & Value", () => {
     await load(); await load(billing); mount();
     fireEvent.change(workspace().getByLabelText("Trend granularity"), { target: { value: "week" } });
     await compareWorkload();
-    fireEvent.click(screen.getByText("Environments: 3 of 3 selected"));
+    expect(screen.getByRole("group", { name: "Environments in this comparison" })).toBeVisible();
     fireEvent.change(workspace().getByLabelText("Temporary stage for Development"), { target: { value: "Pilot" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Production" }));
     fireEvent.click(screen.getByRole("tab", { name: "Funding" }));
@@ -288,7 +288,7 @@ describe("Consumption & Value", () => {
   it("creates a maker report from comparison without losing environment selections", async () => {
     await load(); mount(false);
     await compareWorkload();
-    fireEvent.click(screen.getByText("Environments: 3 of 3 selected"));
+    expect(screen.getByRole("group", { name: "Environments in this comparison" })).toBeVisible();
     fireEvent.click(screen.getByRole("checkbox", { name: "Production" }));
     const trigger = screen.getByRole("button", { name: "Create maker report" });
     trigger.focus();

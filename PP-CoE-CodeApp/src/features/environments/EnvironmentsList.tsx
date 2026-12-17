@@ -356,6 +356,7 @@ export function EnvironmentsList() {
           <ResourceTable columns={viewColumns} rows={filteredRows} getRowId={(row) => row.id}
             label="Environments" persistence={{ key: "ppcoe.table.environments.v1" }}
             exportDisabled={loadingMore}
+            exportDisabledReason="Wait for the environment load to finish before exporting."
             scope="Sort and column filters apply to loaded environments matching the search. Load remaining results to include more environments." />
           {errorMsg && <ErrorPane title="Couldn't load all environments" message={errorMsg} />}
 

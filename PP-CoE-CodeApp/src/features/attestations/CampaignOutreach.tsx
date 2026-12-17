@@ -99,6 +99,14 @@ export function CampaignOutreach({ campaign, makerIds, available, appUrl, onRequ
         setError(""); setConfirming(true);
       }}>Notify makers (placeholder)</Button>
     </div>
+    <Text size={200}>{!available ? "Contact lookup requires administrator access, loaded response counts and no campaign operation in progress." :
+      resolving ? "Contact lookup is in progress. Copying is available after it finishes." :
+        !makerIds.length ? "No captured makers are available for contact lookup." :
+          !ready ? "Resolve maker contacts to enable copying eligible recipients." :
+            !recipients.length ? "No eligible email contacts were resolved. Review the contact statuses before continuing." :
+              "Copy eligible contacts for manual outreach, or record a notification request for your own automation."}
+      {" "}Recording a notification request does not send email.{campaign.phase !== "active" ? " Notification requests require an active campaign." : ""}
+    </Text>
     {notice && <Text role="status">{notice}</Text>}
     {error && !confirming && <ErrorPane title="Maker outreach needs attention" message={error} />}
     {ready && <><Text>{recipients.length} ready contacts; {contacts.length - recipients.length} unresolved, disabled, missing-mail or duplicate-address cases need separate review.

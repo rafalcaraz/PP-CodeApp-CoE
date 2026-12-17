@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Badge, Button, Caption1, Checkbox, Dialog, DialogActions, DialogBody, DialogContent,
@@ -58,7 +59,8 @@ const useStyles = makeStyles({
   card: { padding: tokens.spacingHorizontalS, border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, backgroundColor: tokens.colorNeutralBackground1, display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS, contentVisibility: "auto", containIntrinsicSize: "auto 200px", ":hover": { ...shorthands.borderColor(tokens.colorNeutralStroke1) } },
   appRows: { listStyleType: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", minWidth: 0 },
   appRow: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS, paddingBlock: tokens.spacingVerticalS, borderTop: `1px solid ${tokens.colorNeutralStroke2}`, minWidth: 0 },
-  appName: { justifyContent: "flex-start", textAlign: "left", whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0 },
+  appName: { justifyContent: "flex-start", textAlign: "left", whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0,
+    color: tokens.colorBrandForegroundLink, textDecorationLine: "underline" },
   people: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS, minWidth: 0 },
   person: { display: "flex", gap: tokens.spacingHorizontalXS, alignItems: "center", minWidth: 0, flexWrap: "wrap", overflowWrap: "anywhere" },
   badges: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalXS },
@@ -390,16 +392,16 @@ export function ManagedAppsView() {
             : { selection: [] });
         }}>{moveCompletion.record.pdes.some(moveCanResume) ? "Review add-only recovery" : "Check move status"}</Button>}
         <Button appearance="subtle" aria-label="Dismiss move result" onClick={dismissMoveResult}>Dismiss</Button>
-        {moveCompletion.record.pdes.some((entry) => entry.phase !== "verified" && entry.phase !== "already-member") && <details><summary>Move error details</summary>
+        {moveCompletion.record.pdes.some((entry) => entry.phase !== "verified" && entry.phase !== "already-member") && <Disclosure summary={"Move error details"}>
           {moveCompletion.messages.map((message, index) => <p key={index}>{message}</p>)}
-        </details>}
+        </Disclosure>}
       </MessageBarBody></MessageBar>}
       {moveError && <MessageBar intent="warning"><MessageBarBody>
         The move stopped. No automatic retry or rollback was performed.
-        <details><summary>Transfer technical details</summary>{moveError}</details>
+        <Disclosure summary={"Transfer technical details"}>{moveError}</Disclosure>
         <Button appearance="subtle" aria-label="Dismiss move result" onClick={dismissMoveResult}>Dismiss</Button>
       </MessageBarBody></MessageBar>}
-      {pendingMoves.error && <MessageBar intent="error"><MessageBarBody>Pending move records could not be read. Moves remain blocked until storage is accessible.<details><summary>Move error details</summary>{pendingMoves.error}</details></MessageBarBody></MessageBar>}
+      {pendingMoves.error && <MessageBar intent="error"><MessageBarBody>Pending move records could not be read. Moves remain blocked until storage is accessible.<Disclosure summary={"Move error details"}>{pendingMoves.error}</Disclosure></MessageBarBody></MessageBar>}
       {hasPendingMove && pendingState !== dismissedPendingState && !move && !moveTask?.running && !moveCompletion && <MessageBar intent="warning"><MessageBarBody>A move needs attention.
         <Button disabled={transferBusy || inventory.kind !== "ready"} onClick={() => setMove({ selection: [] })}>Resolve pending move</Button>
         <Button appearance="subtle" aria-label="Dismiss pending move reminder" onClick={() => pendingMoveNotice.dismiss(pendingState)}>Dismiss</Button>
@@ -470,7 +472,7 @@ export function ManagedAppsView() {
           {peopleLoaded && <Caption1 role="status">Name lookup finished. Identities not found remain unknown; no ownership is inferred.</Caption1>}
           <div className={styles.results}>
             <Text role="status" aria-live="polite">{externalChanges ? "Historical snapshot: " : ""}{visibleCount} {visibleCount === 1 ? "app" : "apps"} · {visiblePdeCount} {visiblePdeCount === 1 ? "PDE" : "PDEs"}{otherEnvironmentCount > 0 ? ` · ${otherEnvironmentCount} other environment${otherEnvironmentCount === 1 ? "" : "s"}` : ""} · {visibleGroupCount} {visibleGroupCount === 1 ? "group" : "groups"}</Text>
-            <details className={styles.help}><summary>About this view and totals</summary><div className={styles.helpContent}>
+            <Disclosure className={styles.help} summary={"About this view and totals"}><div className={styles.helpContent}>
               <Text>{visibleCount} of {inventory.data.apps.length} apps shown · {visiblePdeCount} of {appPdeCount} PDEs with apps · {visible.length} of {columns.length} group columns shown</Text>
               <Text>{inventory.data.environments.filter((environment) => !pdeMoveBlocker(environment)).length} managed Developer environments in inventory. Empty environments are not rendered on the board.</Text>
               <Text>Scope: Managed app subtype, matching the Apps list. Missing or ineligible parent environments remain visible without move controls. Origin labels reflect inventory values, not inferred creation paths.</Text>
@@ -479,7 +481,7 @@ export function ManagedAppsView() {
               <Text>Refresh reloads inventory and group evidence, clearing selections and previews. Clear filters only changes the view; it does not refresh evidence or alter transfer records.</Text>
               <Text>Names from inventory and the identity cache are searchable. Actions → Resolve owner / maker names looks up other identities; missing names do not prove an account was deleted.</Text>
               <Text>Select or drag a PDE to review a move. All its apps and resources are included.</Text>
-            </div></details>
+            </div></Disclosure>
           </div>
           {!inventory.data.apps.length && <EmptyPane message="No managed apps were returned. App Builder, canvas, model-driven and code apps are outside this view." />}
           {!!inventory.data.apps.length && !visibleCount && <EmptyPane message={browseAllGroups && visible.length
@@ -642,16 +644,16 @@ function InspectionDialog({ inspection, groupName, onClose }: { inspection: Insp
                 {apps.kind === "loading" && <LoadingPane label="Reading environment apps..." />}
                 {apps.kind === "error" && <ErrorPane title="Couldn't load PDE apps" message={apps.error} />}
                 {apps.kind === "ready" && (app
-                  ? <details className={styles.technical}><summary>Other apps in this environment ({siblings.length})</summary>{siblingList}</details>
+                  ? <Disclosure className={styles.technical} summary={<>Other apps in this environment ({siblings.length})</>}>{siblingList}</Disclosure>
                   : <section className={styles.detailSection}><Text as="h3" className={styles.title}>{apps.data.length} apps in this PDE</Text>{siblingList}</section>)}
-                <details className={styles.technical}><summary>Technical details</summary><div className={styles.detailSection}>
+                <Disclosure className={styles.technical} summary={"Technical details"}><div className={styles.detailSection}>
                   {app && <><Text>App ID: {app.id}</Text><Text>Resource type: {app.type}</Text><Text>Subtype: {app.subType || "Unreported"}</Text>
                     <Text>Owner ID: {app.ownerId || "Unreported"}</Text><Text>Maker ID: {app.makerId || "Unreported"}</Text>
                     {!!app.connectorIds?.length && <div><Text as="h3" className={styles.title}>Connector IDs</Text><ul>{app.connectorIds.map((id) => <li key={id}>{id}</li>)}</ul></div>}</>}
                   <Text>Environment ID: {inspection.environmentId}</Text>
                   <Text>Group ID: {!inspection.environment ? "Unavailable" : membershipId(inspection.environment.environmentGroupId) || "None"}</Text>
                   {apps.kind === "ready" && !!siblings.length && <ul>{siblings.map((entry) => <li key={`${entry.type}::${entry.id}`}>{entry.displayName || "Unnamed app"}: {entry.id} · {entry.type}{entry.subType ? ` · ${entry.subType}` : ""}</li>)}</ul>}
-                </div></details>
+                </div></Disclosure>
                 {app && <RawInventoryRecord app={app} />}
           </DialogContent>
           <DialogActions>
@@ -676,11 +678,11 @@ function RawInventoryRecord({ app }: { app: ManagedApp }) {
       return { ok: false, error: `Could not display the inventory record: ${error instanceof Error ? error.message : String(error)}` };
     }
   }, [open, app.raw]);
-  return <details className={styles.technical} onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary>Raw inventory record</summary>
+  return <Disclosure className={styles.technical} onToggle={(event) => setOpen(event.currentTarget.open)} summary={"Raw inventory record"}>
+
     {open && (json.ok ? <pre className={styles.rawJson} tabIndex={0} aria-label="Raw inventory JSON"><code>{json.data}</code></pre>
       : <ErrorPane title="Raw record unavailable" message={json.error} />)}
-  </details>;
+  </Disclosure>;
 }
 
 function AppPerson({ id, name }: { id: string; name?: string }) {

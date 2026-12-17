@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field,
@@ -80,7 +81,7 @@ export function CampaignResume({ campaign, disabled, onBusyChange, onResumed }: 
             It will not create another campaign, rerun inventory, send email or change underlying resources. Keep this tab open; an in-flight write is not rolled back by navigation.</Text>
           {progress && <Text role="status">{progress}</Text>}
           {error && <div className={styles.message}><ErrorPane title="Recovery not confirmed" message={error} />
-            {details && <details><summary>Technical details</summary><pre className={styles.details}>{details}</pre></details>}</div>}
+            {details && <Disclosure summary={"Technical details"}><pre className={styles.details}>{details}</pre></Disclosure>}</div>}
           {writing && <Spinner size="small" label="Resuming and verifying original campaign" />}
         </DialogContent>
         <DialogActions><Button disabled={reading || writing} onClick={() => setOpen(false)}>Cancel</Button>

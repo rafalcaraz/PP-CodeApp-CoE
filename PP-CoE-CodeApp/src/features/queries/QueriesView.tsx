@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -336,7 +337,7 @@ export function QueriesView() {
         <Button icon={<CopyRegular />} disabled={!!validation.length || !clauses.length} onClick={() => void copy(JSON.stringify({ version: 1, ...input() }, null, 2))}>Copy reusable query JSON</Button>
         <Button disabled={paired || !!validation.length || !clauses.length} onClick={() => void copy(JSON.stringify(clauses, null, 2))}>Copy clauses JSON</Button>
       </div>
-      {draft.mode === "basic" && !paired && <details><summary>Generated clauses (read-only)</summary><pre className={styles.json}>{JSON.stringify(builderClauses, null, 2)}</pre></details>}
+      {draft.mode === "basic" && !paired && <Disclosure summary={"Generated clauses (read-only)"}><pre className={styles.json}>{JSON.stringify(builderClauses, null, 2)}</pre></Disclosure>}
     </Card>
     {busy && <div role="status" className={styles.row}><Spinner size="tiny" />{busy === "export" ? `Fetching export: ${execution?.rows.length.toLocaleString()} rows loaded...` : busy === "all" ? `Loading all results: ${execution?.rows.length.toLocaleString()} rows loaded...` : busy === "more" ? "Loading next page..." : paired ? `Scanning connector evidence: ${scanCount.toLocaleString()} candidate rows checked...` : "Running query..."}</div>}
     {execution && <Card className={styles.section}>

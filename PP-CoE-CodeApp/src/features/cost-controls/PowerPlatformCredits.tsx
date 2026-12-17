@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -166,8 +167,8 @@ export function PowerPlatformCredits() {
         <Badge appearance="outline">Admins V2 + Power Automate</Badge>
       </div>
       <Text className={styles.coverage}>Daily credit usage by environment and workload.</Text>
-      <details open={acquisitionOpen} onToggle={(event) => setAcquisitionOpen(event.currentTarget.open)}>
-      <summary>Request or upload Daily reports</summary>
+      <Disclosure open={acquisitionOpen} onToggle={(event) => setAcquisitionOpen(event.currentTarget.open)} summary={"Request or upload Daily reports"}>
+
       <div className={styles.form}>
       <form className={styles.form} onSubmit={(event) => {
         event.preventDefault();
@@ -223,7 +224,7 @@ export function PowerPlatformCredits() {
       </form>
       <Text size={200} className={styles.muted}>Upload CSV or gzip-compressed CSV, including historical files. Limit: 25 MiB compressed and expanded, 200,000 rows. Captures survive navigation in session memory; opt into browser retention below to preserve history across reloads. Nothing is stored in Dataverse.</Text>
       </div>
-      </details>
+      </Disclosure>
       {busy && <LoadingPane label="Acquiring Daily credit reports. You can stop waiting without cancelling the server job." />}
       {busy && !acquisitionOpen && <Button className={styles.resumeButton} onClick={() =>
         controller.current?.abort(new Error("Stopped locally. Server report generation is not cancelled; resume the existing operation."))}>Stop waiting</Button>}
@@ -262,8 +263,8 @@ export function PowerPlatformCredits() {
       </div>)}
     </section>}
 
-    <details className={styles.panel}>
-      <summary>Resume a known report operation or download a generated file</summary>
+    <Disclosure className={styles.panel} summary={"Resume a known report operation or download a generated file"}>
+
       <Text>Use the exact report type and original dates above. Enter an operation ID to poll it, or a file name to download a completed Daily report. This never generates a new report and may use dates older than the current reporting window.</Text>
       <div className={styles.fields}>
         <Field label="Existing report type"><Select disabled={busy} value={resumeName}
@@ -278,7 +279,7 @@ export function PowerPlatformCredits() {
           name: resumeName, range: { ...range }, phase: knownFile.trim() ? "downloading" : "polling",
           operationId: knownOperation.trim() || undefined, fileName: knownFile.trim() || undefined,
         })}>Resume without generating</Button>
-    </details>
+    </Disclosure>
 
     {workspace === "captures" && <section className={styles.panel} aria-label="Loaded Power Platform reports">
       <div className={styles.spread}>
@@ -293,7 +294,7 @@ export function PowerPlatformCredits() {
         {captures.length} retained captures / {(captures.reduce((sum, capture) => sum + capture.original.size, 0) / 1024 / 1024).toFixed(2)} MiB of originals.
       </Text>}
       {captureChoices.length > 0 && <>
-        <details><summary>Capture settings and files</summary><div className={styles.form}>
+        <Disclosure summary={"Capture settings and files"}><div className={styles.form}>
         <div className={styles.fields}>
           <Field label="Analysis mode"><Select value={analysisMode} onChange={(_, data) => {
             if (data.value === "capture" || data.value === "holistic") setAnalysisMode(data.value);
@@ -310,13 +311,13 @@ export function PowerPlatformCredits() {
             {scopes.map((scope) => <option key={scope.key} value={scope.key}>{scope.label}</option>)}
           </Select></Field>}
         </div>
-        {analysisMode === "holistic" && <details><summary>How captures are combined</summary><div className={styles.list}>
+        {analysisMode === "holistic" && <Disclosure summary={"How captures are combined"}><div className={styles.list}>
           <Text>Each reported UTC day comes entirely from its newest loaded capture in this report type and tenant scope. Overlapping captures are not added together; dates absent from a newer capture keep their older rows.</Text>
           <Text size={200} className={styles.muted}>
             {reconciled ? Object.keys(reconciled.daySources).length : 0} reported days; gaps are unknown, not zero.
             Import time does not prove newer service data. Tenant IDs are file claims, not verified identities. Unknown or mixed tenant files stay separate.
           </Text>
-        </div></details>}
+        </div></Disclosure>}
         <div className={styles.row}>
           {analysisMode === "capture" && <Button icon={<ArrowDownloadRegular />} onClick={() => {
             try { downloadFile(selectedCapture.original, selectedCapture.fileName); } catch (reason) { setError(formatApiError(reason)); }
@@ -325,8 +326,8 @@ export function PowerPlatformCredits() {
             onClick={() => removeCreditReportCapture(selectedCapture.id)}>Remove selected capture</Button>}
           <Button disabled={busy || exporting} onClick={() => clearCreditReports(active)}>Clear all captures for this report type</Button>
         </div>
-        {analysisMode === "capture" && <details>
-          <summary>Assign a tenant to this capture</summary>
+        {analysisMode === "capture" && <Disclosure summary={"Assign a tenant to this capture"}>
+
           <div className={styles.form}>
             <Text className={styles.coverage}>Some resource exports omit TenantID. Explicitly assign the tenant you know produced this file to combine its reported days with other captures in that tenant. This is operator-provided provenance, not identity verification. Existing conflicting TenantID cells cannot be overridden. Original bytes and retrieval priority remain unchanged.</Text>
             {selectedCapture.tenantAssignment && <Text>Assigned tenant: {selectedCapture.tenantAssignment.tenantId} / {selectedCapture.tenantAssignment.assignedAt}</Text>}
@@ -344,9 +345,9 @@ export function PowerPlatformCredits() {
               }}>Remove operator tenant assignment</Button>}
             </div>
           </div>
-        </details>}
+        </Disclosure>}
         <Text size={200} className={styles.muted}>ZIP exports include all originals, reconciled CSVs and provenance, regardless of filters. Enable browser retention to keep reports across reloads.</Text>
-        </div></details>
+        </div></Disclosure>
       </>}
       {current ? <CreditReportAnalysis key={current.id} report={current} /> : <div className={styles.emptyReport}>
         <Text as="h3" size={500} weight="semibold">Start with a report, not an estimate</Text>

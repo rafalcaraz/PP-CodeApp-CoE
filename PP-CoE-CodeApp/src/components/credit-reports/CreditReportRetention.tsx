@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useEffect, useState } from "react";
 import { Badge, Button, Checkbox, Text } from "@fluentui/react-components";
 import {
@@ -13,7 +14,7 @@ export function CreditReportRetention() {
   const status = !state.ready ? "Checking saved reports" : state.error ? "Report storage needs attention"
     : state.busy ? "Saving reports..." : state.enabled ? "Reports saved in this browser" : "Session only - reports are lost on reload";
   return <section className={styles.list} aria-label="Report storage">
-    <details className={styles.list}><summary>Report storage · <Badge appearance="outline">{status}</Badge></summary>
+    <Disclosure className={styles.list} summary={<>Report storage · <Badge appearance="outline">{status}</Badge></>}>
     <Text>Retention is opt-in. Saved originals and capture provenance contain tenant data and stay in this browser profile on this app origin. They are not encrypted by this app, synced across devices, or stored in Dataverse. Do not enable on a shared browser profile. Browser cleanup or eviction can remove history; keep ZIP backups.</Text>
     {!state.enabled && <Checkbox label="I consent to keeping these tenant reports in this browser profile" checked={consent} onChange={(_, data) => setConsent(data.checked === true)} />}
     <div className={styles.row}>
@@ -23,7 +24,7 @@ export function CreditReportRetention() {
       <Button disabled={!state.ready || state.busy} onClick={() => { setConsent(false); void setCreditReportRetention(false); }}>Disable and delete saved browser reports</Button>
     </div>
     {state.savedAt && <Text size={200}>Last browser save: {state.savedAt}. Limit: 100 MiB of originals. No automatic eviction by this app.</Text>}
-    </details>
+    </Disclosure>
     {state.error && <ErrorPane title="Browser retention needs attention" message={state.error} />}
   </section>;
 }

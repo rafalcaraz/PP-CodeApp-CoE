@@ -1,3 +1,4 @@
+import { Disclosure } from "../../shared/ui/Disclosure";
 import { useMemo, useState } from "react";
 import { Button, Text, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import type { DashboardTab, DashboardTile } from "../../data/dashboards";
@@ -161,12 +162,12 @@ function CreditReportTileBody({ tile, source }: { tile: DashboardTile; source: C
                   : "Match managed app inventory above to resolve the app name."}
               </div>}
               {config.dimension === "resource" && !appResource && <div className={styles.muted}>{resource?.environmentName}
-                <details><summary>Identity</summary>
+                <Disclosure summary={"Identity"}>
                   <div>{resource?.source.cells.ResourceID || "Resource ID not reported"}</div>
                   <div>{resource?.schemaName || (resource?.inventoryMatch === "notAttempted" ? "Agent matching not run"
                     : resource?.inventoryMatch === "ambiguous" ? "Conflicting agent identities"
                     : resource?.inventoryMatch === "schemaMissing" ? "Matched agent; schema not available" : "No verified agent match")}</div>
-                </details>
+                </Disclosure>
               </div>}</td>
               {appResource && <><td className={baseStyles.td}>{resource?.environmentName}</td>
                 <td className={mergeClasses(baseStyles.td, tileStyles.resource)}>{resource?.source.cells.ResourceID?.trim() || "Not reported"}</td></>}

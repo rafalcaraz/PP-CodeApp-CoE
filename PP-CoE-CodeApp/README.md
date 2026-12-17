@@ -58,6 +58,26 @@ For reusable collection APIs, retained captures, reconciliation rules, ZIP
 provenance and examples for other features, read the
 [credit-report framework guide](docs/credit-report-framework.md).
 
+## Usability patterns
+
+Expandable sections use `shared/ui/Disclosure`: a full-row native summary with
+visible focus and expansion affordances. Keep technical provenance collapsed;
+show task-defining controls such as query customization and environment scope
+initially. Forward native `ref`, `open` and `onToggle` when a section controls
+focus, saved state or lazy loading.
+
+Use searchable pickers for large populations and fixed choices for short lists.
+Environment filters load all pages and search names or IDs; typing alone never
+changes the selected scope. Disabled actions need a visible reason, not just a
+tooltip. `ResourceTable.exportDisabledReason` describes temporary prerequisites;
+intentionally unsupported exports retain their disabled state.
+
+The app is desktop-first. Below 900px the sidebar becomes a Navigation drawer.
+Complex administration workspaces need 720px of **content width** and show guidance
+instead of clipped controls below that size. Lists, details and Settings remain
+available. These guardrails do not imply full mobile support or accessibility
+conformance.
+
 ## Common commands
 
 | Command | What it does |
