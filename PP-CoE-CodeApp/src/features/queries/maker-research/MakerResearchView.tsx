@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Badge, Button, Card, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, Input, Option, Spinner, Text, Textarea, makeStyles, tokens } from "@fluentui/react-components";
-import { CopyRegular, PersonSearchRegular, PlayRegular, SaveRegular } from "@fluentui/react-icons";
+import { Badge, Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DrawerBody, DrawerHeader, DrawerHeaderTitle, Field, Input, OverlayDrawer, Radio, RadioGroup, Spinner, Tab, TabList, Text, Textarea, makeStyles, tokens } from "@fluentui/react-components";
+import { CopyRegular, DismissRegular, PersonSearchRegular, PlayRegular, SaveRegular } from "@fluentui/react-icons";
 import { buildQueryExecutionPlan, getEnvironmentNameMap, ResourceType } from "../../../data/inventory";
 import { getFieldSuggestions } from "../../../data/inventory.fields";
 import { validateClausesValue } from "../../../data/clauseValidation";
@@ -30,6 +30,12 @@ const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL, minWidth: 0 },
   section: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, minWidth: 0 },
   row: { display: "flex", flexWrap: "wrap", alignItems: "end", gap: tokens.spacingHorizontalM },
+  steps: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: tokens.spacingHorizontalS, listStyleType: "none", padding: 0, margin: 0 },
+  stepButton: { width: "100%", justifyContent: "flex-start", minHeight: "44px" },
+  workspace: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL, minWidth: 0, paddingBlock: tokens.spacingVerticalM },
+  heading: { margin: 0, width: "fit-content", ":focus-visible": { outlineOffset: "4px" } },
+  guidance: { maxWidth: "72ch", overflowWrap: "anywhere" },
+  footer: { display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: tokens.spacingHorizontalM, borderTop: `1px solid ${tokens.colorNeutralStroke2}`, paddingTop: tokens.spacingVerticalM },
   field: { minWidth: 0, flex: "1 1 240px" },
   muted: { color: tokens.colorNeutralForeground2 },
   code: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", overflow: "auto", maxHeight: "360px", fontFamily: tokens.fontFamilyMonospace },
@@ -37,6 +43,14 @@ const useStyles = makeStyles({
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 interface ResearchRun { id: number; execution: Execution; scope: ResearchScope; canonical: boolean; summary: boolean; authoredDefinitionJson: string }
 const initialScope: ResearchScope = { makerId: "", environmentIds: [], allEnvironments: false, relationship: "createdBy", agentsOnly: false, exercise: "resources" };
+const steps = [
+  { id: "scope", label: "Scope", heading: "Set the investigation scope" },
+  { id: "query", label: "Query", heading: "Review and run your query" },
+  { id: "findings", label: "Findings", heading: "Review findings" },
+  { id: "followup", label: "Follow-up", heading: "Choose a follow-up" },
+] as const;
+type ResearchStep = (typeof steps)[number]["id"];
+type ResearchTool = "library" | "template" | "details";
 
 async function nextResearchPage(execution: Execution, canonical: boolean) {
   const previousCount = canonical ? researchResources(execution.rows, new Map()).length : 0;
@@ -74,8 +88,13 @@ export function MakerResearchView() {
   const [findingViews, setFindingViews] = useState<ResearchViews>({});
   const [layoutRevision, setLayoutRevision] = useState(0);
   const [followupDefaults, setFollowupDefaults] = useState<ResearchFollowupDefaults>({ message: DEFAULT_MESSAGE, signature: "" });
-  const [saveOpen, setSaveOpen] = useState(false);
-  const savePanel = useRef<HTMLDetailsElement>(null);
+  const [step, setStep] = useState<ResearchStep>("scope");
+  const [tool, setTool] = useState<ResearchTool>();
+  const [customize, setCustomize] = useState(false);
+  const [artifact, setArtifact] = useState<"kql" | "clauses" | "options">("kql");
+  const artifactId = useId();
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const focusStep = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -83,6 +102,17 @@ export function MakerResearchView() {
   const generation = useRef(0), identityGeneration = useRef(0), busyRef = useRef(false), savingRef = useRef(false);
   const key = JSON.stringify({ scope, spec, mode, advancedText: mode === "advanced" ? advancedText : "", revision });
   const stale = !!run && run.execution.key !== key;
+  const goTo = (next: ResearchStep) => {
+    if (next === step) return;
+    focusStep.current = true;
+    setStep(next);
+  };
+  useEffect(() => {
+    if (focusStep.current) {
+      focusStep.current = false;
+      stepHeading.current?.focus();
+    }
+  }, [step]);
   const invalidate = useCallback(() => { generation.current++; busyRef.current = false; setBusy(false); setSelected(new Set()); setRevision((n) => n + 1); setNotice(""); }, []);
   const changeScope = (patch: Partial<ResearchScope>) => { invalidate(); setScope((s) => ({ ...s, ...patch })); };
   const applyDefinition = useCallback((q: MakerResearchDefinition) => {
@@ -184,6 +214,7 @@ export function MakerResearchView() {
       if (!result.ok) throw new Error(result.error);
       setRun({ id, execution: result.execution, scope: structuredClone(scope), canonical, summary: scope.exercise === "summary" && mode === "basic",
         authoredDefinitionJson: JSON.stringify({ schemaVersion: 1, source: mode === "basic" ? "builder" : "raw", spec, scope, ...(mode === "advanced" ? { clauses: raw.clauses } : {}) }) });
+      goTo("findings");
       if (result.execution.warning) setError(result.execution.warning);
     } catch (cause) { if (id === generation.current) setError(`Query failed: ${message(cause)} Previous results, if any, are retained.`); }
     finally { if (id === generation.current) { busyRef.current = false; setBusy(false); } }
@@ -224,6 +255,7 @@ export function MakerResearchView() {
       const saved = update && loaded ? await updateMakerResearchQuery(loaded.id, input, loaded.revisionId ?? "") : await createMakerResearchQuery(input);
       if (!saved) throw new Error("The template no longer exists. Save as a new template.");
       setLoaded(saved); setLibrary((items) => [saved, ...items.filter((item) => item.id !== saved.id)]); setNotice("Reusable template saved: query, column layouts and reusable message/signature. Maker, environments, results, table filters and simulated progress were not saved.");
+      setTool(undefined);
     } catch (cause) { setError(`Template was not saved: ${message(cause)} Your draft is retained.`); }
     finally { savingRef.current = false; setSaving(false); }
   };
@@ -236,6 +268,27 @@ export function MakerResearchView() {
   const describeScope = (value: ResearchScope) => `${value.investigationMode === "query" ? "Query-first: creator and current owner appearances; owner-only outreach" : `${value.exercise === "summary" ? "All makers" : value.missingMaker ? "Identity unavailable" : value.makerId || "Choose a maker"}; ${value.relationship === "createdBy" ? "Created by" : "Currently owned by"}`}; ${value.allEnvironments ? "All environments (explicit)" : value.environmentIds.length ? value.environmentIds.map((id) => `${environments.get(id) || "Environment"} (${id})`).join(", ") : "Choose environments"}; ${value.agentsOnly ? "Copilot Studio agents only" : "Apps, flows, agents and sites"}`;
   const followupEnabled = !!run?.canonical && run.scope.investigationMode !== "query" && !stale && !busy && !findings.error && !run.scope.missingMaker && GUID.test(run.scope.makerId);
   const reviewEnabled = queryFirst && run?.scope.investigationMode === "query" && run.canonical && run.execution.complete && !stale && !busy && !findings.error;
+  const hasEnvironment = scope.allEnvironments || scope.environmentIds.length > 0;
+  const needsMaker = !queryFirst && scope.exercise === "resources" && !scope.missingMaker;
+  const scopeIssue = !hasEnvironment ? "Select at least one environment or explicitly choose All environments."
+    : needsMaker && !GUID.test(scope.makerId) ? "Enter a maker GUID or resolve an exact email / UPN." : "";
+  const attestationReady = !!run?.canonical && run.execution.complete && !stale && !busy && !findings.error && !kql.error && findings.resources.length > 0;
+  const canFollowUp = attestationReady || (findings.resources.length > 0 && (followupEnabled || reviewEnabled));
+  const followupIssue = !run ? "Run an investigation first."
+    : stale ? "The scope or query changed. Run the investigation again."
+    : busy ? "Wait for the current inventory request to finish."
+    : findings.error ? "Findings could not be read. Resolve the error and rerun the investigation."
+    : !run.canonical ? "Follow-up requires a Basic resource query, not Advanced output or a maker summary."
+    : !run.execution.complete ? run.execution.token
+      ? "Load all results before creating an attestation or preparing owner review."
+      : "Inventory is incomplete. Rerun the query before preparing owner review or creating an attestation."
+    : !findings.resources.length ? "No matching resources are available for follow-up."
+    : kql.error ? "Creating an attestation requires a copyable executed query."
+    : "This result does not have an eligible follow-up.";
+  const matchingTemplates = library.filter((definition) => (!queryFirst || definition.exercise === "resources")
+    && `${definition.name} ${definition.description}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const toolTitle = tool === "library" ? "Use a template" : tool === "details" ? "Query details" : "Save reusable template";
+  const currentStep = steps.find((entry) => entry.id === step) ?? steps[0];
   const environmentScope = run?.scope.allEnvironments ? "all environments" : run?.scope.environmentIds.map((id) => `${environments.get(id) || "Environment"} (${id})`).join(", ") || "no executed scope";
   const runId = run ? `${run.id}:${run.execution.startedAt}:${run.execution.key}` : "";
   const summaryColumns: ViewColumn<MakerSummary>[] = [
@@ -243,6 +296,7 @@ export function MakerResearchView() {
       <Button disabled={stale || busy || (!!summary.makerId && !GUID.test(summary.makerId))} onClick={() => {
         setMakerInput(summary.makerId); setMaker(undefined); setCandidates([]); identityGeneration.current++; setResolving(false);
         changeScope({ exercise: "resources", makerId: summary.makerId, missingMaker: !summary.makerId });
+        goTo("query");
       }}>{summary.makerId ? <UserChip id={summary.makerId} showFullId clickable={false} avatarSize={0} /> :
         (run?.scope.relationship === "createdBy" ? "Creator unavailable" : "Owner unavailable")}</Button> },
     ...(["Apps", "Flows", "Agents", "Power Pages", "Total"] as const).map((family) => ({
@@ -251,20 +305,39 @@ export function MakerResearchView() {
   ];
   return <div className={styles.root}>
     <header className={styles.section}><Text as="h1" size={600} weight="semibold">Maker Research</Text>
-      <Text>Investigate Power Platform resources, learn the queries, and prepare a manual follow-up. Read-only inventory: no resources are changed and no email is sent.</Text></header>
-    {(error || findings.error) && <div role="alert"><ErrorPane title="Maker Research needs attention" message={error || findings.error} /><Button onClick={() => setError("")}>Dismiss</Button></div>}
-    {notice && <Text role="status">{notice}</Text>}
-    <Card className={styles.section}>
-      <Text as="h2" size={500} weight="semibold">Investigation scope</Text>
-      <Field label="Investigation approach"><Dropdown value={queryFirst ? "Query-first discovery" : "Maker lookup"} selectedOptions={[queryFirst ? "query" : "maker"]}
-        onOptionSelect={(_event, data) => {
+      <Text className={styles.guidance}>Investigate Power Platform resources, review what you find, and decide whether to follow up. Running an investigation does not change resources or send email.</Text></header>
+    <nav aria-label="Investigation steps"><ol className={styles.steps}>
+      {steps.map(({ id, label }, index) => <li key={id}><Button className={styles.stepButton}
+        appearance={step === id ? "primary" : "secondary"} aria-current={step === id ? "step" : undefined}
+        disabled={busy && step !== id} onClick={() => goTo(id)}>{index + 1}. {label}</Button></li>)}
+    </ol></nav>
+    <div className={styles.workspace}>
+      <h2 className={styles.heading} ref={stepHeading} tabIndex={-1}>{currentStep.heading}</h2>
+    {!tool && (error || findings.error) && <div role="alert"><ErrorPane title="Maker Research needs attention" message={error || findings.error} />{error && <Button onClick={() => setError("")}>Dismiss</Button>}</div>}
+    {!tool && notice && <Text role="status">{notice}</Text>}
+    {step === "scope" && <div className={styles.section}>
+      <Field label="Investigation approach"><RadioGroup value={queryFirst ? "query" : "maker"}
+        onChange={(_event, data) => {
           identityGeneration.current++; setResolving(false); setCandidates([]);
-          changeScope({ investigationMode: data.optionValue === "query" ? "query" : "maker", exercise: "resources", missingMaker: false });
+          changeScope({ investigationMode: data.value === "query" ? "query" : "maker", exercise: "resources", missingMaker: false });
         }}>
-        <Option value="maker">Maker lookup</Option><Option value="query">Query-first discovery</Option>
-      </Dropdown></Field>
-      {queryFirst ? <Text>Find matching resources first, then review creator and current owner appearances. Outreach targets current owners only and is simulated, never sent.</Text> : <><div className={styles.row}>
-        <Field label="Maker GUID or exact email / UPN" className={styles.field}>
+        <Radio value="maker" label="Maker lookup — start with a person or summarize makers in scope" />
+        <Radio value="query" label="Query-first discovery — find resources first, then review makers" />
+      </RadioGroup></Field>
+      <div className={styles.row}>
+        {queryFirst ? <Button disabled={saving} onClick={() => {
+          starter("resources");
+          setScope((value) => ({ ...value, agentsOnly: true }));
+          setSpec({ ...defaultResearchSpec(), resourceTypes: [ResourceType.CopilotStudioAgent], filters: [{ field: "properties.harness", op: "in~", value: "Standard" }] });
+        }}>Standard-harness agents</Button> : <><Button disabled={saving} onClick={() => starter("summary")}>Makers in scope</Button>
+        <Button disabled={saving} onClick={() => starter("resources", false)}>Maker in selected environments</Button>
+        <Button disabled={saving} onClick={() => starter("resources", true)}>Maker across environments</Button></>}
+        <Button onClick={() => setTool("library")}>Use a template</Button>
+        {loaded && <Badge>{loaded.name}</Badge>}
+      </div>
+      {!queryFirst && <>{needsMaker && <><div className={styles.row}>
+        <Field required label="Maker GUID or exact email / UPN" className={styles.field}
+          hint="Enter a GUID directly, or resolve an exact email address before continuing.">
           <Input value={makerInput} onChange={(_e, d) => {
             identityGeneration.current++; setResolving(false); setMakerInput(d.value); setMaker(undefined); setCandidates([]);
             changeScope({ makerId: GUID.test(normalizeGuid(d.value)) ? normalizeGuid(d.value) : "", missingMaker: false });
@@ -275,12 +348,14 @@ export function MakerResearchView() {
       {resolving && <Spinner size="tiny" label="Resolving identity" />}
       {maker && <Text>{maker.displayName} - {maker.mail || maker.upn || "Email unavailable"} - {maker.id}{maker.enabled === false ? " (account disabled)" : ""}</Text>}
       {candidates.map((candidate) => <Button key={candidate.id} onClick={() => { setMaker(candidate); setCandidates([]); changeScope({ makerId: candidate.id, missingMaker: false }); }}>{candidate.displayName} - {candidate.mail || candidate.upn} - {candidate.id}</Button>)}
+      </>}
       <div className={styles.row}>
-        <Field label="Maker relationship"><Dropdown value={scope.relationship === "createdBy" ? "Created by" : "Currently owned by"} selectedOptions={[scope.relationship]}
-          onOptionSelect={(_e, d) => changeScope({ relationship: d.optionValue === "ownerId" ? "ownerId" : "createdBy" })}>
-          <Option value="createdBy">Created by</Option><Option value="ownerId">Currently owned by</Option>
-        </Dropdown></Field>
+        <Field label="Maker relationship"><RadioGroup layout="horizontal" value={scope.relationship}
+          onChange={(_e, d) => changeScope({ relationship: d.value === "ownerId" ? "ownerId" : "createdBy" })}>
+          <Radio value="createdBy" label="Created by" /><Radio value="ownerId" label="Currently owned by" />
+        </RadioGroup></Field>
       </div></>}
+      <Text weight="semibold">Environments (required)</Text>
       <Checkbox label="All environments (explicit opt-in)" checked={scope.allEnvironments} onChange={(_e, d) => changeScope({ allEnvironments: d.checked === true })} />
       {!scope.allEnvironments && <EnvironmentScopePicker environments={environments} selected={scope.environmentIds} onChange={(environmentIds) => changeScope({ environmentIds })} />}
       <Checkbox label="Copilot Studio agents only" checked={scope.agentsOnly} onChange={(_e, d) => {
@@ -288,28 +363,19 @@ export function MakerResearchView() {
       }} />
       <Text className={styles.muted}>Power Pages is preview and requires eligible admin access. Returned records are not proof of active usage; zero returned sites does not establish tenant-wide absence.</Text>
       <Text className={styles.muted}>First-party Dynamics agents with a schema name starting msdyn_ are excluded.</Text>
-      <Text weight="semibold">{describeScope(scope)}</Text>
-    </Card>
-    <Card className={styles.section}>
-      <Text as="h2" size={500} weight="semibold">Exercises and saved templates</Text>
+      <div className={styles.footer}><Text>{scopeIssue || "Scope is ready. Review your query next."}</Text>
+        <Button appearance="primary" disabled={!!scopeIssue} onClick={() => goTo("query")}>Continue to query</Button></div>
+    </div>}
+    {step === "query" && <div className={styles.section}>
+      <Text className={styles.guidance}>Run the query as shown, or customize the resource types and filters. Maker and environment limits come from your scope.</Text>
+      <Text className={styles.guidance} weight="semibold">{describeScope(scope)}</Text>
+      <Text>{mode === "basic" ? "Basic query" : "Advanced query (custom output)"} · {spec.resourceTypes.length} resource types · {spec.filters.length} filters</Text>
       <div className={styles.row}>
-        {queryFirst ? <Button disabled={saving} onClick={() => {
-          starter("resources");
-          setScope((value) => ({ ...value, agentsOnly: true }));
-          setSpec({ ...defaultResearchSpec(), resourceTypes: [ResourceType.CopilotStudioAgent], filters: [{ field: "properties.harness", op: "in~", value: "Standard" }] });
-        }}>Standard-harness agents</Button> : <><Button disabled={saving} onClick={() => starter("resources", true)}>Maker across environments</Button>
-        <Button disabled={saving} onClick={() => starter("summary")}>Makers in scope</Button>
-        <Button disabled={saving} onClick={() => starter("resources", false)}>Maker in selected environments</Button></>}
+        <Button disabled={busy} aria-expanded={customize} onClick={() => setCustomize((value) => !value)}>{customize ? "Hide query editor" : "Customize query"}</Button>
+        <Button onClick={() => setTool("details")}>Query details</Button>
+        <Button onClick={() => setTool("template")}>Save reusable template</Button>
       </div>
-      <Field label="Search research templates"><Input value={search} onChange={(_e, d) => setSearch(d.value)} /></Field>
-      {library.filter((q) => (!queryFirst || q.exercise === "resources") && `${q.name} ${q.description}`.toLowerCase().includes(search.toLowerCase())).map((q) =>
-        <div key={q.id}><Button disabled={saving} onClick={() => applyDefinition(q)}>{q.name}</Button> <Text>{q.description}</Text></div>)}
-      {!library.length && <Text>No personal research templates yet. Built-in exercises are available without saving.</Text>}
-    </Card>
-    <Card className={styles.section}>
-      <div className={styles.row}><Text as="h2" size={500} weight="semibold">Query workspace</Text>{loaded && <Badge>{loaded.name}</Badge>}</div>
-      <Text>Maker/environment predicates are supplied by the scope controls. Templates retain the reusable query, Findings layouts and reusable message/signature, not investigation bindings or results.</Text>
-      <details><summary>Customize query (Basic / Advanced)</summary><div className={styles.section}>
+      {customize && <div className={styles.section}>
         <QueryEditorFields spec={spec} mode={mode} advancedText={advancedText} fields={fields} availableTypes={RESEARCH_TYPES} pageSizeLabel="API batch size (1-500)"
           onSpecChange={(patch) => { invalidate(); setSpec((s) => ({ ...s, ...patch })); }}
           onModeChange={(next) => {
@@ -323,83 +389,137 @@ export function MakerResearchView() {
             try { invalidate(); setAdvancedText(JSON.stringify(buildQueryExecutionPlan(spec, new Date()).clauses, null, 2)); }
             catch (cause) { setError(`Advanced seed failed: ${message(cause)}`); }
           }} />
-      </div></details>
+      </div>}
       {compiled.error && <Text>{compiled.error}</Text>}
       {mode === "advanced" && scope.exercise === "summary" && <Text>Advanced output is custom: environment scope still applies, but return to Basic for the standard maker breakdown.</Text>}
-      <div className={styles.row}>
+      <div className={styles.footer}>
+        <Button disabled={busy} onClick={() => goTo("scope")}>Back to scope</Button>
         <Button appearance="primary" icon={<PlayRegular />} disabled={busy || !!compiled.error} onClick={() => void execute()}>Run investigation</Button>
-        <Button icon={<CopyRegular />} disabled={!!compiled.error || !!kql.error} onClick={() => void copy("KQL", kql.text)}>Copy KQL</Button>
-        <Button icon={<CopyRegular />} disabled={!!compiled.error} onClick={() => void copy("Clauses array", JSON.stringify(shownClauses, null, 2))}>Copy clauses</Button>
-        <Button icon={<CopyRegular />} disabled={!Number.isInteger(spec.limit) || spec.limit < 1 || spec.limit > 500} onClick={() => void copy("Initial pagination options", JSON.stringify(options, null, 2))}>Copy Options</Button>
       </div>
-      <details><summary>{run && !stale ? "Executed query" : "Populated query preview"}: KQL, clauses, and separate Options</summary>
-        {kql.error ? <Text>KQL unavailable: {kql.error}</Text> : <pre className={styles.code}>{kql.text}</pre>}
-        <Text weight="semibold">Clauses array</Text><pre className={styles.code}>{JSON.stringify(shownClauses, null, 2)}</pre>
-        <Text weight="semibold">Options (separate input; starts a new query)</Text><pre className={styles.code}>{JSON.stringify(options, null, 2)}</pre>
-      </details>
-      <details ref={savePanel} tabIndex={-1} open={saveOpen} onToggle={(event) => setSaveOpen(event.currentTarget.open)}><summary>Save reusable template</summary><div className={styles.section}>
-        <Text>Save the query, visible columns/custom paths, widths/sort and reusable message/signature. Temporary table filters, identities, environments, results and simulated status are excluded. Review text for maker-specific wording before saving; saved text is not automatically anonymized.</Text>
-        {queryFirst && <>
-          <Field label="Reusable admin message"><Textarea value={followupDefaults.message} onChange={(_event, data) => setFollowupDefaults((draft) => ({ ...draft, message: data.value }))} /></Field>
-          <Field label="Reusable closing / team signature"><Textarea value={followupDefaults.signature} onChange={(_event, data) => setFollowupDefaults((draft) => ({ ...draft, signature: data.value }))} /></Field>
-          <Text>These defaults initialize owner drafts. Individual owner edits are temporary and are not saved into the template.</Text>
-        </>}
-        <Field label="Template name"><Input value={name} onChange={(_e, d) => setName(d.value)} /></Field>
-        <Field label="Template description"><Textarea value={description} onChange={(_e, d) => setDescription(d.value)} /></Field>
-        <div className={styles.row}><Button icon={<SaveRegular />} disabled={saving || !name.trim()} onClick={() => void save(false)}>Save as new template</Button>
-          {loaded && <><Button disabled={saving || !name.trim()} onClick={() => void save(true)}>Update template</Button><Button disabled={saving} onClick={() => setDeleteOpen(true)}>Delete template</Button></>}
-        </div>
-      </div></details>
-    </Card>
+    </div>}
     {busy && <div role="status"><Spinner size="small" label="Loading investigation" /><Button onClick={() => { generation.current++; busyRef.current = false; setBusy(false); setError("Loading cancelled. Only previously loaded rows are available; an unfinished result remains partial."); }}>Cancel loading</Button></div>}
-    {run && <Card className={styles.section}>
-      <Text as="h2" size={500} weight="semibold">Findings</Text>
-      <Button icon={<SaveRegular />} onClick={() => { setSaveOpen(true); savePanel.current?.focus(); }}>Save Findings setup as template</Button>
+    {step === "findings" && !run && <div className={styles.section}>
+      <Text>No results yet. Set the scope and run a query to see matching resources here.</Text>
+      <div><Button appearance="primary" onClick={() => goTo(scopeIssue ? "scope" : "query")}>{scopeIssue ? "Go to scope" : "Go to query"}</Button></div>
+    </div>}
+    {run && <div hidden={step !== "findings"}><div className={styles.section}>
       <Text>{run.execution.rows.length} rows loaded; {run.execution.complete ? "complete query result" : "incomplete inventory"}. Executed {new Date(run.execution.startedAt).toLocaleString()}.</Text>
-      <Text>Showing 25 rows per display page. Previous/Next browses loaded rows; Load more/Load all fetches inventory.</Text>
-      <Text>Executed scope: {describeScope(run.scope)}</Text>
-      {run.canonical && <AttestationLauncher key={runId}
-        disabled={stale || busy || !run.execution.complete || !!findings.error || !!kql.error}
-        snapshot={{ resources: selected.size ? findings.resources.filter((resource) => selected.has(resource.key)) : findings.resources,
-          selected: selected.size > 0, scope: run.scope, capturedAt: run.execution.startedAt,
-          authoredDefinitionJson: run.authoredDefinitionJson, boundClausesJson: JSON.stringify(run.execution.clauses),
-          batchSize: run.execution.pageSize, kql: kql.text }} />}
-      {run.canonical && <Text>Attestations require a complete, current result and a copyable executed query. They use current owners of the chosen resources, even when the investigation queried creators.</Text>}
-      {stale && <Text role="status">Investigation changed - run again. Continuation and follow-up are disabled for the previous result.</Text>}
-      <div className={styles.row}><Button disabled={stale || busy || !run.execution.token} onClick={() => void continueRun(false)}>Load more</Button>
-        <Button disabled={stale || busy || !run.execution.token} onClick={() => void continueRun(true)}>Load all results</Button></div>
+      <Text className={styles.guidance}>Executed scope: {describeScope(run.scope)}</Text>
+      {stale && step === "findings" && <Text role="status">Investigation changed - run again. Continuation and follow-up are disabled for the previous result.</Text>}
+      <div className={styles.row}>
+        {run.execution.token && <>
+          <Button appearance="primary" disabled={stale || busy} onClick={() => void continueRun(true)}>Load all results</Button>
+          <Button disabled={stale || busy} onClick={() => void continueRun(false)}>Load more</Button>
+        </>}
+        <Button icon={<SaveRegular />} onClick={() => setTool("template")}>Save Findings setup as template</Button>
+      </div>
+      <div className={styles.footer}>
+        <Button disabled={busy} onClick={() => goTo("query")}>{stale ? "Go to query to rerun" : "Back to query"}</Button>
+        <Text>{!canFollowUp ? followupIssue : run.execution.complete ? "Review your follow-up options next."
+          : run.execution.token ? "Preview a partial draft, or load all results for attestation and owner review."
+          : "Only a partial draft is available. Rerun to obtain a complete result."}</Text>
+        <Button appearance={run.execution.token && !stale ? "secondary" : "primary"} disabled={!canFollowUp} onClick={() => goTo("followup")}>Continue to follow-up</Button>
+      </div>
       {run.summary ? !run.execution.complete ? <Text>Load all aggregate pages before displaying final maker counts.</Text> :
         <ResourceTable label="Maker resource breakdown" columns={summaryColumns} rows={findings.summaries} getRowId={(summary) => summary.makerId || "__missing__"}
           pageSize={25} pageResetKey={runId} exportDisabled
           scope="Complete combined maker counts across the executed environment scope. Separate inventory reads are not a transactional snapshot." /> : run.canonical ?
-          <ResourceFindings key={layoutRevision} resources={findings.resources} selected={selected} disabled={stale || busy} complete={run.execution.complete} runId={runId}
+          <ResourceFindings key={layoutRevision} visible={step === "findings"} resources={findings.resources} selected={selected} disabled={stale || busy} complete={run.execution.complete} runId={runId}
             selectable={run.scope.investigationMode !== "query"}
             clauses={run.execution.clauses} batchSize={run.execution.pageSize} views={findingViews} onViewsChange={setFindingViews}
             onSelect={setSelected} onNotice={setNotice} onError={setError} /> :
           <><Text>Advanced/custom output is not a verified resource list for email follow-up.</Text><QueryResults execution={run.execution}
             columns={resultColumns(run.execution.rows, run.execution.clauses, undefined, ["properties.displayName", "type", "properties.environmentId"])}
             onError={setError} exportDisabled={stale || busy} persistView={false} pageSize={25} pageResetKey={runId} />
-            <Button onClick={() => { invalidate(); setMode("basic"); setSpec(defaultResearchSpec()); setScope((s) => ({ ...s, exercise: "resources" })); }}>Use standard resource query for follow-up</Button></>}
-    </Card>}
-    {queryFirst ? reviewEnabled ? <MakerReview key={runId} resources={findings.resources} columnViews={findingViews} runId={runId}
+            <Button onClick={() => { invalidate(); setMode("basic"); setSpec(defaultResearchSpec()); setScope((s) => ({ ...s, exercise: "resources" })); goTo("query"); }}>Use standard resource query for follow-up</Button></>}
+    </div></div>}
+    <section aria-label="Follow-up workspace" hidden={step !== "followup"}><div className={styles.section}>
+    {run?.canonical && <section className={styles.section} aria-label="Durable attestation">
+      <Text as="h3" size={400} weight="semibold">Create an attestation campaign</Text>
+      <Text className={styles.guidance}>Create assignments for current owners of the chosen resources. This records a campaign in Dataverse; it does not send an email.</Text>
+      {!attestationReady && <Text>{followupIssue}</Text>}
+      <AttestationLauncher key={runId} disabled={!attestationReady}
+        snapshot={{ resources: selected.size ? findings.resources.filter((resource) => selected.has(resource.key)) : findings.resources,
+          selected: selected.size > 0, scope: run.scope, capturedAt: run.execution.startedAt,
+          authoredDefinitionJson: run.authoredDefinitionJson, boundClausesJson: JSON.stringify(run.execution.clauses),
+          batchSize: run.execution.pageSize, kql: kql.text }} />
+    </section>}
+    {!canFollowUp && !run?.canonical && <Text>{followupIssue}</Text>}
+    {canFollowUp && <section className={styles.section} aria-label="Manual drafts and simulation">
+    <Text as="h3" size={400} weight="semibold">Manual drafts and simulation</Text>
+    {queryFirst ? reviewEnabled ? <MakerReview key={runId} visible={step === "followup"} resources={findings.resources} columnViews={findingViews} runId={runId}
       defaultDraft={followupDefaults} environmentScope={environmentScope} onNotice={setNotice} onError={setError} /> :
-      <Card><Text>Run a current Basic query and load all results before preparing maker review. Advanced output and partial inventory cannot supply owner outreach.</Text><Button disabled>Prepare maker review</Button></Card> :
-    <><section aria-label="Investigation follow-up"><FollowupPanel resources={findings.resources} selected={selected} complete={run?.execution.complete ?? false}
+      <Text>Run a current Basic resource query and load all results to prepare maker review.</Text> :
+    <>{followupEnabled && <section aria-label="Investigation follow-up"><FollowupPanel resources={findings.resources} selected={selected} complete={run?.execution.complete ?? false}
       runId={runId}
       title="Investigation follow-up draft" draft={followupDefaults} onDraftChange={setFollowupDefaults}
       columnViews={findingViews}
       enabled={followupEnabled} relationship={run?.scope.relationship ?? scope.relationship}
       environmentScope={environmentScope}
       makerName={maker && maker.id.toLowerCase() === run?.scope.makerId.toLowerCase() ? maker.displayName : undefined}
-      onNotice={setNotice} onError={setError} /></section>
+      onNotice={setNotice} onError={setError} /></section>}
       {followupEnabled && run?.execution.complete ? <MakerOwnerFollowup key={runId} resources={findings.resources}
         makerId={run.scope.makerId} columnViews={findingViews} defaultDraft={followupDefaults}
         environmentScope={environmentScope} runId={runId} onNotice={setNotice} onError={setError} /> :
-        <Card><Text>Owner-only simulation requires a current Basic resource investigation for one maker with all results loaded. Partial-copy consent does not enable simulation.</Text><Button disabled>Prepare owner follow-up</Button></Card>}
+        <Text>Owner-only simulation requires a current Basic resource investigation for one maker with all results loaded.</Text>}
     </>}
-    <Card className={styles.section}><Text as="h2" size={500} weight="semibold">Future actions</Text>
-      <Text>Sharing, reassignment, deletion, quarantine, and blocking may be added where supported, with permission checks and explicit confirmation.</Text>
-      <Button disabled>Resource actions - not available</Button></Card>
+    </section>}
+    <div className={styles.footer}><Button disabled={busy} onClick={() => goTo(run && !stale ? "findings" : scopeIssue ? "scope" : "query")}>
+      {run && !stale ? "Back to findings" : scopeIssue ? "Go to scope" : "Go to query"}</Button>
+      {canFollowUp && <Button onClick={() => setTool("template")}>Save reusable template</Button>}
+    </div>
+    </div></section>
+    </div>
+    <OverlayDrawer open={!!tool} aria-label={toolTitle} position="end" size="medium" onOpenChange={(_e, data) => { if (!data.open && !saving) setTool(undefined); }}>
+      <DrawerHeader><DrawerHeaderTitle action={<Button appearance="subtle" icon={<DismissRegular />} aria-label="Close research tools" disabled={saving} onClick={() => setTool(undefined)} />}>
+        {toolTitle}
+      </DrawerHeaderTitle></DrawerHeader>
+      <DrawerBody><div className={styles.section}>
+      {tool === "library" && <>
+        <Text>Templates supply reusable query settings, not maker or environment selections.</Text>
+        <Field label="Search research templates"><Input value={search} onChange={(_e, d) => setSearch(d.value)} /></Field>
+        {matchingTemplates.map((q) =>
+          <div key={q.id}><Button onClick={() => { applyDefinition(q); setTool(undefined); }}>{q.name}</Button> <Text>{q.description}</Text></div>)}
+        {!matchingTemplates.length && <Text>{library.length ? "No templates match this search and investigation approach."
+          : "No personal research templates yet. You can start from an exercise on Scope."}</Text>}
+      </>}
+      {tool === "details" && <>
+        <Text>{run && !stale ? "Executed query" : "Query preview"}. Options are separate inputs for starting a new query.</Text>
+        <TabList aria-label="Query formats" selectedValue={artifact} onTabSelect={(_e, data) => {
+          if (data.value === "kql" || data.value === "clauses" || data.value === "options") setArtifact(data.value);
+        }}><Tab id={`${artifactId}-kql`} aria-controls={artifactId} value="kql">KQL</Tab>
+          <Tab id={`${artifactId}-clauses`} aria-controls={artifactId} value="clauses">Clauses</Tab>
+          <Tab id={`${artifactId}-options`} aria-controls={artifactId} value="options">Options</Tab></TabList>
+        <div className={styles.section} role="tabpanel" id={artifactId} aria-labelledby={`${artifactId}-${artifact}`}>
+        {artifact === "kql" ? <>
+          {compiled.error || kql.error ? <Text>KQL unavailable: {compiled.error || kql.error}</Text> : <pre className={styles.code}>{kql.text}</pre>}
+          <Button icon={<CopyRegular />} disabled={!!compiled.error || !!kql.error} onClick={() => void copy("KQL", kql.text)}>Copy KQL</Button>
+        </> : artifact === "clauses" ? <>
+          {compiled.error ? <Text>Clauses unavailable: {compiled.error}</Text> : <pre className={styles.code}>{JSON.stringify(shownClauses, null, 2)}</pre>}
+          <Button icon={<CopyRegular />} disabled={!!compiled.error} onClick={() => void copy("Clauses array", JSON.stringify(shownClauses, null, 2))}>Copy clauses</Button>
+        </> : <>
+          <pre className={styles.code}>{JSON.stringify(options, null, 2)}</pre>
+          <Button icon={<CopyRegular />} disabled={!Number.isInteger(spec.limit) || spec.limit < 1 || spec.limit > 500} onClick={() => void copy("Initial pagination options", JSON.stringify(options, null, 2))}>Copy Options</Button>
+        </>}
+        </div>
+      </>}
+      {tool === "template" && <>
+        <Text>Save the query, column layouts and reusable wording. Maker and environment selections, findings and simulated progress are not saved. Remove any maker-specific wording before saving.</Text>
+        {queryFirst && <>
+          <Field label="Reusable admin message"><Textarea value={followupDefaults.message} onChange={(_event, data) => setFollowupDefaults((draft) => ({ ...draft, message: data.value }))} /></Field>
+          <Field label="Reusable closing / team signature"><Textarea value={followupDefaults.signature} onChange={(_event, data) => setFollowupDefaults((draft) => ({ ...draft, signature: data.value }))} /></Field>
+          <Text>These defaults initialize owner drafts. Individual owner edits are not saved.</Text>
+        </>}
+        <Field required label="Template name"><Input value={name} onChange={(_e, d) => setName(d.value)} /></Field>
+        <Field label="Template description"><Textarea value={description} onChange={(_e, d) => setDescription(d.value)} /></Field>
+        <div className={styles.row}><Button appearance="primary" icon={<SaveRegular />} disabled={saving || !name.trim()} onClick={() => void save(false)}>Save as new template</Button>
+          {loaded && <><Button disabled={saving || !name.trim()} onClick={() => void save(true)}>Update template</Button><Button disabled={saving} onClick={() => setDeleteOpen(true)}>Delete template</Button></>}
+        </div>
+      </>}
+      {notice && <Text role="status">{notice}</Text>}
+      {error && <ErrorPane title="Maker Research needs attention" message={error} />}
+      </div></DrawerBody>
+    </OverlayDrawer>
     <Dialog open={deleteOpen} onOpenChange={(_e, d) => setDeleteOpen(d.open)}><DialogSurface><DialogBody>
       <DialogTitle>Delete research template?</DialogTitle><DialogContent>{loaded?.name} will be removed from active configurations. Prior revisions are retained.</DialogContent>
       <DialogActions><Button onClick={() => setDeleteOpen(false)}>Cancel</Button><Button disabled={saving} onClick={async () => {

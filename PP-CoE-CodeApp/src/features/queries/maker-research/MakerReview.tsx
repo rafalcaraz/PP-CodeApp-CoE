@@ -13,10 +13,11 @@ const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, minWidth: 0 },
   row: { display: "flex", flexWrap: "wrap", gap: tokens.spacingHorizontalM },
 });
-export function MakerReview({ resources, columnViews, runId, environmentScope, onNotice, onError, defaultDraft }: {
+export function MakerReview({ resources, columnViews, runId, environmentScope, onNotice, onError, defaultDraft, visible = true }: {
   resources: ResearchResource[]; columnViews: ResearchViews; runId: string; environmentScope: string;
   onNotice: (text: string) => void; onError: (text: string) => void;
   defaultDraft?: ResearchFollowupDefaults;
+  visible?: boolean;
 }) {
   const styles = useStyles();
   const groups = useMemo(() => groupMakerResources(resources), [resources]);
@@ -84,6 +85,6 @@ export function MakerReview({ resources, columnViews, runId, environmentScope, o
         defaultDraft={defaultDraft}
         activeId={selected} onActiveChange={setSelected} onNotice={onNotice} onError={onError} />
     </>}
-    {inspected && <ResourceInspector resource={inspected} onClose={() => setInspected(undefined)} onNotice={onNotice} onError={onError} />}
+    {visible && inspected && <ResourceInspector resource={inspected} onClose={() => setInspected(undefined)} onNotice={onNotice} onError={onError} />}
   </Card>;
 }

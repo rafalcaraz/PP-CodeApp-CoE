@@ -58,6 +58,13 @@ investigation follow-up and notification requests.
 
 Use the existing inventory data layer and generated connector client. Do not
 introduce a new HTTP client, app-wide result context or browser-storage fallback.
+The page's Scope, Query, Findings and Follow-up steps share the same in-memory
+investigation. Navigation by itself does not run queries, resolve owner
+identities, save configurations, or create campaigns. Findings and follow-up
+retain their same-run state when hidden; actual query changes and reruns still
+apply the existing invalidation rules. Query formats and template actions
+open in a secondary drawer rather than expanding the main page.
+
 The source links below describe the actual implementation paths, including
 existing `data/` and `components/` dependencies.
 

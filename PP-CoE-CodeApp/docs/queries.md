@@ -5,8 +5,14 @@
 For architecture, query/result contracts, safety invariants and extension
 guidance, see [Maker Research design](maker-research-design.md).
 
-Open **Insights > Maker Research** for a read-only maker investigation. Start
-with one or more selected environments, or explicitly opt into **All environments**.
+Open **Insights > Maker Research**. The workspace shows one step at a time:
+**Scope → Query → Findings → Follow-up**. The step bar lets you revisit work
+without running a query or resetting a draft. Each step shows what's needed
+for the next action.
+
+On **Scope**, choose Maker lookup or Query-first discovery. Start from an
+exercise or **Use a template** if helpful. Select one or more environments,
+or explicitly opt into **All environments**.
 Search environments by name or ID, remove individual selections, or add a GUID
 or `Default-<tenant-guid>` manually. Empty selection never means All. Switching
 All off restores the previous selections. The built-in exercises find a maker's
@@ -28,7 +34,8 @@ environments. The query contains resource filters plus the executed environment
 scope, not a maker predicate. Resource templates remain reusable and unbound.
 Basic resource queries support maker review; Advanced output is inspection-only.
 
-Load every result page, then choose **Prepare maker review**. The app resolves
+In **Findings**, load every result page, then go to **Follow-up** and choose
+**Prepare maker review**. The app resolves
 only creator/owner GUIDs referenced by that complete result. Review Created,
 Currently owned, Both (overlap), and distinct resource counts. Do not sum those
 overlapping maker counts to calculate total matching resources.
@@ -59,7 +66,8 @@ zero returned sites is not proof of tenant-wide absence. Sites have resource
 inspection rather than an invented detail-page route. Existing dashboard and
 ordinary-query default populations are unchanged.
 
-The workspace reuses the Queries **Basic / Advanced** editor. Scope controls
+On **Query**, run the standard query as-is or choose **Customize query** to
+open the **Basic / Advanced** editor. Scope controls
 bind maker/environment predicates outside the reusable body. Basic returns a
 canonical resource list or grouped maker summary. Advanced output remains a
 generic custom result, including when opened from the summary exercise; it
@@ -67,6 +75,7 @@ cannot directly supply a follow-up resource table. Return to Basic for the
 standard resource query. Paired connector-operation evidence still requires
 the existing Queries candidate-scan workflow.
 
+**Query details** keeps KQL, clauses and Options in separate views.
 **Copy KQL** renders the same validated clauses used by execution, or reports
 that a clause cannot be represented. **Copy clauses** returns only the array.
 **Copy Options** returns a separate initial-page object with `Top`, `Skip: 0`,
@@ -173,7 +182,8 @@ sharing, reassignment, deletion, quarantine or blocking.
 
 ### Durable maker attestations
 
-**Create attestation** is separate from simulated outreach. It requires a
+On **Follow-up**, **Create attestation** is separate from manual drafts and
+simulated outreach. It requires a
 complete, current Basic canonical result and archives the query as executed,
 its scope and capture time. Assignments use resolved current owners only, never
 creators or email fallbacks. Excluded owners are shown and require explicit
